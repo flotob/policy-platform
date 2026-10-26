@@ -1,8 +1,10 @@
 # xray
 
-Status: first x-ray built (2026-10-26): the Wärmeplanungsgesetz as one
-static page, published privately at https://claude.ai/artifact/84m43x8cYcqGEc9RypK4QK
-(Florian shares it from the page's Share menu). Florian's project, built in a parallel session to the
+Status (2026-10-26): v2 is a Next app on port 3400 (overview with findings,
+heat map of the law, key numbers, the argument under pressure, players,
+timeline; drill-down pages per section, argument, Bundesrat, key numbers,
+players, method). v1 was one static page (private artifact
+https://claude.ai/artifact/84m43x8cYcqGEc9RypK4QK, superseded). Not deployed. Florian's project, built in a parallel session to the
 Beteiligung work.
 
 ## The idea
@@ -53,6 +55,15 @@ JEV_CONCURRENCY=4 ../../node_modules/.bin/tsx scripts/run.mts --dip 302875   # �
 
 Reruns ask nothing twice (answers are cached by their exact request).
 
+The app reads `.cache/<dip>/result.json` (or `$XRAY_DATA/<dip>/result.json`):
+
+```bash
+pnpm --filter @policy/xray dev        # http://localhost:3400/302875 (needs dangerouslyDisableSandbox in Claude Code)
+```
+
+Everything the overview states (findings, heat, players) is computed by code
+in `src/web/derive.ts` from result.json — no model writes a sentence there.
+
 ## What the page shows, and who decides what
 
 LLM writes, Jev decides, code calculates — as in the rest of the pipeline.
@@ -64,6 +75,9 @@ LLM writes, Jev decides, code calculates — as in the rest of the pipeline.
 | Normenkontrollrat findings | passage located | `steps/nkr.ts` | which government claims each finding puts in question |
 | Bundesrat points and the government's reply | pairing by number | one plain line per point | how the government answered (zustimmung / teilweise / anders gelöst / prüft / lehnt ab / nimmt Stellung) |
 | Draft vs passed law | `src/diff.ts`: units (sentences, items) aligned by LCS, moves and renumbering recognised | one summary per changed section | substantive or editorial; which Bundesrat point or expert passage the change meets |
+
+| Key numbers (Stellschrauben): shares, deadlines, thresholds, caps — draft vs passed | sentences with a quantity, paired by the comparison; a value is kept only if it stands in that version; rewritten-but-equal values merged | `steps/numbers.ts` names each number and copies its values | |
+| The argument under pressure | shortlist by shared words (3 Bundesrat points + 8 expert passages per claim) | | `steps/pressure.ts`: disputes / supports / neither, per contribution |
 
 Candidates for "who asked for it": Bundesrat points that name the section;
 expert passages (statements cut into ~900-character passages) that name the

@@ -21,6 +21,8 @@ import { analyseArgument } from "../src/steps/argument.ts";
 import { analyseBundesrat } from "../src/steps/bundesrat.ts";
 import { analyseChanges } from "../src/steps/changes.ts";
 import { analyseNkr } from "../src/steps/nkr.ts";
+import { analyseNumbers, numberPairs } from "../src/steps/numbers.ts";
+import { analysePressure } from "../src/steps/pressure.ts";
 import { plainDate } from "../src/text.ts";
 
 const arg = (k: string) => {
@@ -73,6 +75,21 @@ const diff = compareLaws(draft.law, passed.law);
 const changes = await analyseChanges(store, lawName, diff, report, points, c.statements);
 log(`changes: ${changes.sections.reduce((n, s) => n + s.changes.length, 0)} substantive in ${changes.sections.filter((s) => s.changes.length).length} sections`);
 
+const numbers = await analyseNumbers(store, lawName, numberPairs(draft.law, passed.law, diff), changes.sections.flatMap((s) => s.changes));
+log(`numbers: ${numbers.numbers.length} key numbers, ${numbers.numbers.filter((k) => k.changed).length} changed (${numbers.dropped} dropped: value not in text)`);
+
+const pressure = await analysePressure(store, `${title} (BT-Drucksache ${drs})`, argument.claims, points, changes.passages);
+log(`pressure: ${pressure.reduce((k, p) => k + p.stances.filter((s) => s.stance === "greift_an").length, 0)} attacks, ${pressure.reduce((k, p) => k + p.stances.filter((s) => s.stance === "stuetzt").length, 0)} supports on ${argument.claims.length} claims`);
+
+// The passed law as the section pages show it: every sentence, marked where it changed.
+const changeOfUnit = new Map(diff.flatMap((s) => s.changes.filter((ch) => ch.after).map((ch) => [ch.after!, ch.id] as const)));
+const law = passed.law.map((s) => ({
+  id: s.id,
+  title: s.title,
+  part: s.part,
+  units: s.units.map((u) => ({ loc: u.loc, text: u.text, change: changeOfUnit.get(u) ?? null })),
+}));
+
 const hearings = c.docs
   .map((d) => /wortprotokoll_(\d{4})(\d{2})(\d{2})/.exec(d.filename))
   .filter((m): m is RegExpExecArray => !!m)
@@ -107,6 +124,10 @@ const result = {
   bundesrat: { date: draft.bundesrat.date, session: draft.bundesrat.session, points },
   bundesratFinal: brFinal,
   changes: changes.sections,
+  numbers: numbers.numbers,
+  pressure,
+  law,
+  passages: changes.passages,
   statements: c.statements.map((s) => ({ org: s.org, type: s.type, invited: s.invited })),
   documents: c.docs.map((d) => ({ kind: d.kind, filename: d.filename, url: d.url })),
   tally: store.tally,

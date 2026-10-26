@@ -11,16 +11,9 @@ import { z } from "zod";
 import { pool, type Choice, type Store } from "../cache.ts";
 import type { BundesratPoint } from "../parse.ts";
 import { jsonSchema } from "./schema.ts";
+import { REPLY, type Reply } from "../vocab.ts";
 
-export const REPLY = {
-  zustimmung: "stimmt zu",
-  teilweise: "stimmt teilweise zu",
-  anders: "anders gelöst",
-  pruefung: "will prüfen",
-  ablehnung: "lehnt ab",
-  kenntnis: "nimmt Stellung",
-} as const;
-export type Reply = keyof typeof REPLY;
+export { REPLY, type Reply };
 
 const labelOut = z
   .object({

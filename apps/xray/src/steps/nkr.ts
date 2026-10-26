@@ -13,15 +13,9 @@ import { z } from "zod";
 import { pool, pYes, type Store } from "../cache.ts";
 import type { Claim } from "./argument.ts";
 import { jsonSchema } from "./schema.ts";
+import { NKR_ART, NKR_ARTS as ART } from "../vocab.ts";
 
-const ART = ["beanstandung", "zweifel", "fehlt", "empfehlung", "anerkennung"] as const;
-export const NKR_ART: Record<(typeof ART)[number], string> = {
-  beanstandung: "Beanstandet",
-  zweifel: "Bezweifelt",
-  fehlt: "Fehlt",
-  empfehlung: "Empfiehlt",
-  anerkennung: "Erkennt an",
-};
+export { NKR_ART };
 
 const findingOut = z
   .object({

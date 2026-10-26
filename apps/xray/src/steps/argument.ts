@@ -15,14 +15,9 @@ import { pool, type Choice, type Store } from "../cache.ts";
 import type { Part } from "../parse.ts";
 import { around } from "../text.ts";
 import { jsonSchema } from "./schema.ts";
+import { STEPS, type Step } from "../vocab.ts";
 
-export const STEPS = {
-  lage: "Die Lage",
-  wirkung: "Das soll das Gesetz bewirken",
-  weg: "So soll es wirken",
-  eingriff: "Darum lohnt sich der Eingriff",
-} as const;
-export type Step = keyof typeof STEPS;
+export { STEPS, type Step };
 
 const ART = ["problem", "ziel", "wirkung", "mittel", "alternative", "kosten", "abwaegung"] as const;
 

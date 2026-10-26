@@ -1,5 +1,14 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
-  "include": ["src", "scripts"]
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "ES2022"],
+    "types": ["node"],
+    "jsx": "preserve",
+    "allowJs": true,
+    "noEmit": true,
+    "incremental": true,
+    "plugins": [{ "name": "next" }]
+  },
+  "include": ["next-env.d.ts", "src", "scripts", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
 }

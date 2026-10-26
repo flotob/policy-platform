@@ -12,40 +12,14 @@ import type { Demand, SectionSummary } from "./steps/changes.ts";
 import type { NkrFinding } from "./steps/nkr.ts";
 import { NKR_ART } from "./steps/nkr.ts";
 import type { WordOp } from "./diff.ts";
-import type { Tally } from "./cache.ts";
+import type { Result } from "./result.ts";
+import { EVIDENCE } from "./vocab.ts";
 
-export interface Result {
-  made: string;
-  dip: string;
-  url: string;
-  title: string;
-  lawName: string;
-  drs: string;
-  timeline: { date: string; what: string; doc?: string }[];
-  vote: { for: string[]; against: string[]; abstain: string[] } | null;
-  committee: string;
-  argument: { claims: Claim[]; dropped: { label: string; zitat: string }[] };
-  nkr: { findings: NkrFinding[]; dropped: number };
-  bundesrat: { date: string | null; session: string | null; points: Point[] };
-  bundesratFinal: { date: string | null; session: string | null; text: string };
-  changes: SectionSummary[];
-  statements: { org: string; type: string; invited: boolean }[];
-  documents: { kind: string; filename: string; url: string }[];
-  tally: Tally;
-}
+export type { Result };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const de = (iso: string | null | undefined) => (iso ? iso.split("-").reverse().join(".") : "");
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-
-const EVIDENCE: Record<string, string> = {
-  daten: "Zahlen mit Quelle",
-  studie: "Studie genannt",
-  recht: "Rechtsgrundlage genannt",
-  fall: "Erfahrung aus der Praxis",
-  rechnung: "Im Kostenteil hergeleitet",
-  keine: "Keine Quelle im Text",
-};
 
 const REPLY_TONE: Record<Reply, string> = {
   zustimmung: "yes",
