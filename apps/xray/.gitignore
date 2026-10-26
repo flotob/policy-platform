@@ -1,0 +1,3 @@
+# cached LLM/Jev answers and rendered pages
+.cache/
+out/

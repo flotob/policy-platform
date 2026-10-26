@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./prompts": "./src/prompts.ts",
     "./kern": "./src/kern/index.ts",
-    "./kern/text": "./src/kern/befund-text.ts"
+    "./kern/text": "./src/kern/befund-text.ts",
+    "./quote-span": "./src/quote-span.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
