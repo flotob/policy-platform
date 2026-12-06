@@ -53,7 +53,7 @@ interface MoveView {
   state: string;
   stance: number;
   match: { pSame?: number; pOpposite?: number; node?: string | null } | null;
-  decision: { action?: string; reason?: string; einspruch?: boolean } | null;
+  decision: { action?: string; reason?: string; einspruch?: boolean; etikett?: boolean } | null;
   decidedBy: string | null;
   /** Held back because the statement speaks to the machine (kern/anweisung.ts). */
   heldBack: boolean;
@@ -135,7 +135,7 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
     head = "Zur Prüfung zurückgestellt";
     body = "Ihr Text enthält vielleicht eine Anweisung an die Maschine statt eines Arguments. Ein Mensch aus der Redaktion liest ihn und entscheidet, was daraus wird.";
   } else if (m.state === "vorgelegt" || !n || n.status !== "released") {
-    head = m.decision?.einspruch ? "Ihr Einspruch liegt bei der Redaktion" : `Ein Mensch aus der Redaktion prüft ${short ? "Ihren Punkt" : "dieses Argument"}`;
+    head = m.decision?.etikett ? "Ihr Einspruch zum Etikett liegt bei der Redaktion" : m.decision?.einspruch ? "Ihr Einspruch liegt bei der Redaktion" : `Ein Mensch aus der Redaktion prüft ${short ? "Ihren Punkt" : "dieses Argument"}`;
     body = n?.status === "released" ? `Die Frage ist, ob er zu Punkt ${n.ord} gehört.` : "Sobald entschieden ist, steht es hier.";
   } else if (own) {
     head = `Ihr Punkt ist jetzt Punkt ${n.ord}`;
@@ -245,11 +245,20 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
         </table>
       </details>
       {m.state === "verknuepft" && after.state === "offen" ? (
-        <form action={objectToAssignment.bind(null, base.split("/")[1]!, base.split("/")[2]!, token, m.id)}>
-          <button type="submit" className="btn btn-quiet btn-small">
-            Das meint mein Punkt nicht
-          </button>
-        </form>
+        <div className="fate-objections">
+          <form action={objectToAssignment.bind(null, base.split("/")[1]!, base.split("/")[2]!, token, m.id, "punkt")}>
+            <button type="submit" className="btn btn-quiet btn-small">
+              Das meint mein Punkt nicht
+            </button>
+          </form>
+          {n && n.typ !== "verfahren" ? (
+            <form action={objectToAssignment.bind(null, base.split("/")[1]!, base.split("/")[2]!, token, m.id, "etikett")}>
+              <button type="submit" className="btn btn-quiet btn-small" title={`Der Punkt ist als ${n.typ === "W" ? "Wertung" : "Tatsache"} eingeordnet.`}>
+                {n.typ === "W" ? "Das ist keine Wertung, sondern eine Tatsache" : "Das ist keine Tatsache, sondern eine Wertung"}
+              </button>
+            </form>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

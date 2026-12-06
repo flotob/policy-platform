@@ -122,6 +122,8 @@
 }
 
 /* Station 5 of the tracking slip: what the council made of the point. */
+/* The author's two objections on the slip (B9 and R2): side by side, wrapping on phones. */
+.fate-objections { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .fate-council { margin-top: 14px; padding: 10px 14px; border-radius: 8px; border-left: 4px solid var(--ink-3); background: var(--panel); }
 .fate-council.yes { border-left-color: var(--agree); }
 .fate-council.no { border-left-color: var(--disagree); }

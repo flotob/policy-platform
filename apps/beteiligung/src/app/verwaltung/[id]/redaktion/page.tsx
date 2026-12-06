@@ -183,7 +183,7 @@ export default async function Redaktion({
         href: `${base}?beitrag=${m.id}`,
         current: move?.id === m.id,
         title: m.sender,
-        meta: m.decision?.einspruch ? "Einspruch des Verfassers" : m.route === "gegenteil" ? "Gegenteil eines Punkts?" : "Gleicher Punkt?",
+        meta: m.decision?.etikett ? "Einspruch zum Etikett" : m.decision?.einspruch ? "Einspruch des Verfassers" : m.route === "gegenteil" ? "Gegenteil eines Punkts?" : "Gleicher Punkt?",
       })),
     },
     {
@@ -469,7 +469,9 @@ export default async function Redaktion({
               <p className="rd-kind">
                 {isSample
                   ? `Stichprobe · ${move.decidedBy === "regel" ? "automatisch zugeordnet" : actorName(move.decidedBy)}`
-                  : move.decision?.einspruch
+                  : move.decision?.etikett
+                    ? "Einspruch zum Etikett · Der Verfasser sagt: Tatsache oder Wertung stimmt nicht."
+                    : move.decision?.einspruch
                     ? "Einspruch · Der Verfasser sagt: „Das meint mein Punkt nicht.“"
                     : move.route === "gegenteil"
                     ? "Unsichere Zuordnung · Gegenteil eines Punkts?"
@@ -481,7 +483,9 @@ export default async function Redaktion({
               ) : assigned ? (
                 <div className="rd-assign">
                   <p className="small muted">
-                    {move.decision?.einspruch
+                    {move.decision?.etikett
+                      ? `Der Punkt ist als ${assigned.typ === "W" ? "Wertung" : "Tatsache"} eingeordnet. Der Verfasser hält das für falsch. Das Etikett ändern Sie unter „Begründung und Einwände“; danach bestätigen Sie hier die Zuordnung:`
+                      : move.decision?.einspruch
                       ? "Bisher gehört er zu diesem Punkt. Der Verfasser sagt, das meine er nicht:"
                       : move.stance === -1
                         ? "Die Maschine ordnet ihn als Widerspruch zu diesem Punkt:"

@@ -215,18 +215,25 @@ export async function uploadStatement(gemeinde: string, verfahren: string, _prev
   redirect(`${base}/laufzettel/${token}`);
 }
 
-/** B9 "Das meint mein Punkt nicht": the author's objection sends the assignment back to the editors. */
-export async function objectToAssignment(gemeinde: string, verfahren: string, token: string, moveId: string): Promise<void> {
+/**
+ * B9 "Das meint mein Punkt nicht": the author's objection sends the assignment back to the editors. With
+ * "etikett" the author objects to the label instead — fact or value (roadmap R2, Stephan's v12: "Der Knopf
+ * gilt auch für das Etikett"): the editors look at the point's label and decide; in mode "zwei" a change
+ * of the label needs two persons like any change.
+ */
+export async function objectToAssignment(gemeinde: string, verfahren: string, token: string, moveId: string, kind: "punkt" | "etikett" = "punkt"): Promise<void> {
   const { c, base } = await open(gemeinde, verfahren);
   const db = getDb();
+  const mark = kind === "etikett" ? '{"einspruch": true, "etikett": true}' : '{"einspruch": true}';
   const r = await db.execute(sql`
-    UPDATE moves m SET state = 'vorgelegt', decision = COALESCE(m.decision, '{}'::jsonb) || '{"einspruch": true}'::jsonb
+    UPDATE moves m SET state = 'vorgelegt', decision = COALESCE(m.decision, '{}'::jsonb) || ${mark}::jsonb
     FROM submissions s WHERE m.id = ${moveId} AND m.submission_id = s.id AND s.tracking_token = ${token}
       AND s.consultation_id = ${c.consultationId} AND m.state = 'verknuepft'
     RETURNING m.id`);
   if (r.rows.length) {
     await db.execute(sql`
-      INSERT INTO audit_log (tenant_id, actor, action, subject_kind, subject_id) VALUES (${c.tenantId}, 'teilnehmer', 'kern.move.einspruch', 'move', ${moveId})`);
+      INSERT INTO audit_log (tenant_id, actor, action, subject_kind, subject_id)
+      VALUES (${c.tenantId}, 'teilnehmer', ${kind === "etikett" ? "kern.move.einspruch_etikett" : "kern.move.einspruch"}, 'move', ${moveId})`);
     await syncDerivedVotes(db, c.consultationId);
   }
   redirect(`${base}/laufzettel/${token}?einspruch=1`);
