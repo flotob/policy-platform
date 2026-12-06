@@ -89,7 +89,9 @@ const tiebreak = (participantId: string, id: string) => createHash("sha1").updat
 
 /** A topic from a form or the address: one of the four steps, or none. */
 export function themaOf(v: unknown): StepKey | null {
-  return STEPS.find((x) => x.key === v)?.key ?? null;
+  // A round opened before the model switch (December 2026) still carries the old step names.
+  const key = v === "weg" ? "ziel" : v === "eingriff" ? "wert" : v;
+  return STEPS.find((x) => x.key === key)?.key ?? null;
 }
 
 /**

@@ -450,6 +450,10 @@ function countIn(members: Set<string> | null, votes: VoteIn[]): CampCount {
 }
 
 export function evaluate(input: EvaluateInput): Ergebnis {
+  // A contradiction attacks the node's step. Its question is the contradicting move's when that question may
+  // sit on the step, otherwise the node's own (a pair outside the question table would fall out of the gaps).
+  const fits = (q: string | null, step: StepKey) => !!q && input.context.questions.some((x) => x.key === q && x.steps.includes(step));
+  const contraQuestion = (m: MoveIn, n: NodeIn) => (n.schritt && fits(m.frage, n.schritt) ? m.frage : n.frage);
   const t = input.params.bridgeThreshold;
   // Display order: the measure first, then step by step, the town's premises before the contributions.
   const rank = (n: NodeIn) => [n.rolle === "schluss" ? 0 : 1, n.schritt ? STEP_ORDER.indexOf(n.schritt) : 9, ROLE_ORDER[n.rolle], n.ord];
@@ -573,7 +577,7 @@ export function evaluate(input: EvaluateInput): Ergebnis {
       const own: Richtung = n.rolle === "beitrag" && n.richtung === "greift_an" ? "greift_an" : "stuetzt";
       entries.push({ step: n.schritt, question: n.frage, role: own, status: "offen", attack: null, camp: null });
       const contra = own === "stuetzt" ? ms.filter((m) => m.stance === -1) : [];
-      if (contra.length) entries.push({ step: n.schritt, question: contra[0]!.frage ?? n.frage, role: "greift_an", status: "offen", attack: shownAttack(contra), camp: null });
+      if (contra.length) entries.push({ step: n.schritt, question: contraQuestion(contra[0]!, n), role: "greift_an", status: "offen", attack: shownAttack(contra), camp: null });
     }
     if (n.rolle !== "schluss" && n.schritt && k >= 2) {
       const own: Richtung = n.rolle === "beitrag" && n.richtung === "greift_an" ? "greift_an" : "stuetzt";
@@ -594,7 +598,7 @@ export function evaluate(input: EvaluateInput): Ergebnis {
         if (contra.length) {
           entries.push({
             step: n.schritt,
-            question: contra[0]!.frage ?? n.frage,
+            question: contraQuestion(contra[0]!, n),
             role: "greift_an",
             status: attackStatus(cc, t, true, n.typ, proven),
             attack: shownAttack(contra),

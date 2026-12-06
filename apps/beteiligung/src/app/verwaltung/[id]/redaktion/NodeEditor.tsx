@@ -70,7 +70,18 @@ export function NodeEditor({
               ))}
             </select>
           </div>
-          {isPremise ? null : (
+          {isPremise ? (
+            <div className="field">
+              <label htmlFor={`frage-${node.id}`}>Beantwortet den Einwand</label>
+              <select id={`frage-${node.id}`} name="frage" className="select" value={frageOk} onChange={(e) => setFrage(e.target.value as typeof frage)}>
+                {questions.map((q) => (
+                  <option key={q.key} value={q.key}>
+                    {q.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
             <>
               <fieldset className="plain">
                 <legend>Richtung</legend>

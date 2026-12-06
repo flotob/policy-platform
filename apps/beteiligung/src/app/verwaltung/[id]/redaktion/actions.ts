@@ -10,6 +10,7 @@ import {
   reassignMove,
   rejectNode,
   releaseNode,
+  OWN_QUESTION,
   type NodeFields,
 } from "@policy/pipeline/kern";
 import { revalidatePath } from "next/cache";
@@ -59,7 +60,12 @@ function fieldsFrom(form: FormData, rolle: string): Partial<NodeFields> | string
   if (!["T", "W", "verfahren"].includes(typ)) return "Bitte wählen Sie: Tatsache, Wertung oder Ausgestaltung.";
   const schritt = field(form, "schritt") as NodeFields["schritt"];
   if (!STEPS.some((s) => s.key === schritt)) return "Bitte wählen Sie den Schritt der Begründung.";
-  if (rolle === "praemisse") return { text, label, typ: typ as NodeFields["typ"], schritt };
+  if (rolle === "praemisse") {
+    // A premise answers one of the objections that fit its step; a step moved without a fitting answer takes the step's default.
+    const asked = field(form, "frage");
+    const fits = QUESTIONS.some((x) => x.key === asked && (x.steps as readonly string[]).includes(schritt!));
+    return { text, label, typ: typ as NodeFields["typ"], schritt, frage: (fits ? asked : OWN_QUESTION[schritt!]) as NodeFields["frage"] };
+  }
   const richtung = field(form, "richtung") === "greift_an" ? "greift_an" : "stuetzt";
   const frage = field(form, "frage") as NodeFields["frage"];
   const q = QUESTIONS.find((x) => x.key === frage);

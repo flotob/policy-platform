@@ -62,10 +62,15 @@ const OLD_QUESTION: Record<string, QuestionKey> = {
   wert: "wertkonflikt",
 };
 
-/** An old (step, question) pair in the new model. A side effect stated as a fact moves from "lage" to "wirkung". */
+/**
+ * An old (step, question) pair in the new model. Steps are only renamed, never moved: a stored contribution
+ * stays on the step it was counted under. A side effect stated as a fact under "lage" ("Die Mehrkosten liegen
+ * bei 3 Prozent") is an empirical claim about the situation, so it becomes Empirie there — Zielkonflikt may
+ * not sit on "lage".
+ */
 export function upgradePair<S extends string | null, Q extends string | null>(schritt: S, frage: Q): { schritt: S; frage: Q } {
-  const s = schritt == null ? schritt : ((frage === "nebenfolgen" && schritt === "lage" ? "wirkung" : (OLD_STEP[schritt] ?? schritt)) as S);
-  const q = frage == null ? frage : ((OLD_QUESTION[frage] ?? frage) as Q);
+  const s = schritt == null ? schritt : ((OLD_STEP[schritt] ?? schritt) as S);
+  const q = frage == null ? frage : ((frage === "nebenfolgen" && schritt === "lage" ? "empirie" : (OLD_QUESTION[frage] ?? frage)) as Q);
   return { schritt: s, frage: q };
 }
 
@@ -81,15 +86,14 @@ export function isLegacyModel(steps: { key: string }[]): boolean {
  */
 export function upgradeErgebnis<R extends LegacyShape>(r: R): R {
   if (!r || !Array.isArray(r.steps) || !isLegacyModel(r.steps)) return r;
-  const q = (x: string | null) => upgradePair(null, x).frage;
   return {
     ...r,
     statements: r.statements.map((s) => ({
       ...s,
       ...upgradePair(s.schritt, s.frage),
-      entries: s.entries.map((e) => ({ ...e, step: upgradePair(e.step, e.question).schritt, question: q(e.question) })),
+      entries: s.entries.map((e) => ({ ...e, ...renamed(e.step, e.question) })),
     })),
-    steps: r.steps.map((s) => ({ ...s, key: OLD_STEP[s.key] ?? s.key, unasked: [...new Set(s.unasked.map((x) => q(x)!))] })),
+    steps: r.steps.map((s) => ({ ...s, key: OLD_STEP[s.key] ?? s.key, unasked: [...new Set(s.unasked.map((x) => upgradePair(s.key, x).frage))] })),
     gaps: {
       ...r.gaps,
       unasked: r.gaps.unasked.map((g) => ({ ...g, ...renamed(g.step, g.question) })),
@@ -98,7 +102,7 @@ export function upgradeErgebnis<R extends LegacyShape>(r: R): R {
   };
 }
 
-const renamed = (step: string, question: string) => {
+const renamed = <Q extends string | null>(step: string, question: Q) => {
   const p = upgradePair(step, question);
   return { step: p.schritt, question: p.frage };
 };

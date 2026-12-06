@@ -22,8 +22,8 @@ describe("the model before December 2026", () => {
     expect(upgradePair("wirkung", "wirkung")).toEqual({ schritt: "wirkung", frage: "empirie" });
     expect(upgradePair(null, null)).toEqual({ schritt: null, frage: null });
   });
-  it("moves a side effect stated as a fact from Lage to Wirkung", () => {
-    expect(upgradePair("lage", "nebenfolgen")).toEqual({ schritt: "wirkung", frage: "zielkonflikt" });
+  it("keeps a side effect stated as a fact on Lage, as an empirical claim", () => {
+    expect(upgradePair("lage", "nebenfolgen")).toEqual({ schritt: "lage", frage: "empirie" });
     expect(upgradePair("eingriff", "nebenfolgen")).toEqual({ schritt: "wert", frage: "zielkonflikt" });
   });
   it("leaves the new model alone", () => {
@@ -50,12 +50,12 @@ describe("the model before December 2026", () => {
     expect(isLegacyModel(old.steps)).toBe(true);
     const r = upgradeErgebnis(old);
     expect(r.steps.map((s) => s.key)).toEqual(["lage", "wirkung", "ziel", "wert"]);
-    expect(r.steps[0]!.unasked).toEqual(["empirie", "zielkonflikt"]);
+    expect(r.steps[0]!.unasked).toEqual(["empirie"]);
     expect(r.steps[3]!.unasked).toEqual(["zielkonflikt", "wertkonflikt"]);
     expect(r.statements[0]).toMatchObject({ schritt: "wert", frage: "wertkonflikt", entries: [{ step: "wert", question: "wertkonflikt" }] });
-    expect(r.statements[1]).toMatchObject({ schritt: "wirkung", frage: "zielkonflikt", entries: [{ step: "wirkung", question: "zielkonflikt" }] });
+    expect(r.statements[1]).toMatchObject({ schritt: "lage", frage: "empirie", entries: [{ step: "lage", question: "empirie" }] });
     expect(r.gaps.unasked).toEqual([{ step: "ziel", question: "alternativen" }]);
-    expect(r.gaps.oneSided[0]).toMatchObject({ step: "wirkung", question: "zielkonflikt", direction: "greift_an" });
+    expect(r.gaps.oneSided[0]).toMatchObject({ step: "lage", question: "empirie", direction: "greift_an" });
     expect(r.gaps.unattacked).toEqual([3]);
   });
   it("does not touch a result in the new model, and does not change the stored one", () => {
