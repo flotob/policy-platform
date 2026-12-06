@@ -30,6 +30,7 @@ export const FLAG = {
   reason_clause: "Hängt vielleicht eine Begründung an; über die stimmt man getrennt ab.",
   frage_passt_nicht: "Der Einwand passte nicht zum Schritt und wurde angepasst.",
   etikett_pruefen: "Tatsache oder Wertung passt nicht zum Einwand.",
+  anweisung: "Die Stellungnahme spricht vielleicht die Maschine an statt der Stadt (eine Anweisung, wie sortiert werden soll). Bitte selbst lesen.",
 } as const;
 
 export const REJECT = {

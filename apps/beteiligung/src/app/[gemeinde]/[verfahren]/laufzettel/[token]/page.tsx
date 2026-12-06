@@ -55,6 +55,8 @@ interface MoveView {
   match: { pSame?: number; pOpposite?: number; node?: string | null } | null;
   decision: { action?: string; reason?: string; einspruch?: boolean } | null;
   decidedBy: string | null;
+  /** Held back because the statement speaks to the machine (kern/anweisung.ts). */
+  heldBack: boolean;
   node: null | {
     id: string;
     ord: number;
@@ -127,6 +129,9 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
   } else if ((m.state === "vorgelegt" || !n || n.status !== "released") && after.state !== "offen") {
     head = "Kam vor Schluss nicht mehr zur Abstimmung";
     body = `Die Beteiligung wurde geschlossen, bevor die Redaktion über ${short ? "Ihren Punkt" : "dieses Argument"} entschieden hatte.`;
+  } else if (m.state === "vorgelegt" && m.heldBack) {
+    head = "Zur Prüfung zurückgestellt";
+    body = "Ihr Text enthält vielleicht eine Anweisung an die Maschine statt eines Arguments. Ein Mensch aus der Redaktion liest ihn und entscheidet, was daraus wird.";
   } else if (m.state === "vorgelegt" || !n || n.status !== "released") {
     head = m.decision?.einspruch ? "Ihr Einspruch liegt bei der Redaktion" : `Ein Mensch aus der Redaktion prüft ${short ? "Ihren Punkt" : "dieses Argument"}`;
     body = n?.status === "released" ? `Die Frage ist, ob er zu Punkt ${n.ord} gehört.` : "Sobald entschieden ist, steht es hier.";
@@ -306,6 +311,7 @@ export default async function Laufzettel({
     match: (m.match as MoveView["match"]) ?? null,
     decision: (m.decision as MoveView["decision"]) ?? null,
     decidedBy: (m.decided_by as string | null) ?? null,
+    heldBack: ((m.flags as string[] | null) ?? []).includes("anweisung"),
     matchOrd: m.match_ord == null ? null : (nrOf.get((m.match as { node?: string } | null)?.node ?? "") ?? Number(m.match_ord)),
     own: m.n_own === true,
     node: m.n_ord == null

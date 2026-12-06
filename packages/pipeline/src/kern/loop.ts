@@ -43,7 +43,8 @@ import {
   type QuestionKey,
   type StepKey,
 } from "./prompts.ts";
-import { expectedTyp, OWN_QUESTION } from "./modell.ts";
+import { checkInstruction, INSTRUCTION_FLAG, KERN_INSTRUCTION_FAMILY, type InstructionCheck } from "./anweisung.ts";
+import { expectedTyp, OWN_QUESTION, upgradePair } from "./modell.ts";
 import { KERN_REVIEW_FAMILY, reviewNode, type NodeReview } from "./review.ts";
 import { KERN_SHORT_FAMILY, shortMovesJsonSchema, shortMovesOutput, shortPrompt } from "./short.ts";
 import { readScan } from "./ocr.ts";
@@ -205,6 +206,8 @@ export interface DecomposeResult {
   quoteMissing: number;
   routes: Partial<Record<Route, number>>;
   newNodes: number;
+  /** The statement speaks to the machine (anweisung.ts): everything from it went to a person. */
+  instruction?: boolean;
 }
 
 const QUESTION_FITS = (c: KernContext, frage: QuestionKey, schritt: StepKey) => c.questions.find((q) => q.key === frage)?.steps.includes(schritt) ?? false;
@@ -349,6 +352,8 @@ interface Submission {
  * `personal`: the text names or describes a private person (door 2's check):
  * the move never attaches by itself, its node is not recommended for release,
  * and its quote is never shown in public (befund.ts).
+ * `instruction`: the statement speaks to the machine (anweisung.ts): the move
+ * never attaches by itself and its node goes to a person, flagged.
  */
 async function processMove(
   deps: KernDeps,
@@ -358,7 +363,7 @@ async function processMove(
   ord: number,
   nodes: MatchNode[],
   result: DecomposeResult,
-  opts: { notNode?: string | null; personal?: boolean; from?: number } = {},
+  opts: { notNode?: string | null; personal?: boolean; instruction?: boolean; from?: number } = {},
 ): Promise<void> {
   const { db } = deps;
   const random = deps.random ?? Math.random;
@@ -372,6 +377,7 @@ async function processMove(
   }
   const { fields, flags } = checkFields(c.context, z);
   if (opts.personal) flags.push("personal_data");
+  if (opts.instruction) flags.push(INSTRUCTION_FLAG);
   const moveId = randomUUID();
   let match: MoveMatch | null = null;
   const shortlisted = shortlistNodes(fields, nodes);
@@ -394,6 +400,8 @@ async function processMove(
   if (opts.notNode && match?.node === opts.notNode && (r === "auto" || r === "unsicher" || r === "gegenteil")) r = "praezisierung";
   // Personal data stays with people: no automatic attachment.
   if (opts.personal && r === "auto") r = "unsicher";
+  // A text that speaks to the machine attaches nothing by itself either.
+  if (opts.instruction && r === "auto") r = "unsicher";
   result.routes[r] = (result.routes[r] ?? 0) + 1;
 
   let newNode: string | null = null;
@@ -454,13 +462,40 @@ async function processMove(
     result.newNodes++;
     nodes.push({ id: newNode, text: fields.aussage, einwand: fields.einwand, schritt: fields.schritt });
     await saveReview(deps, c, newNode, fields.aussage, [sub.text.slice(span.start, span.end)]);
-    if (opts.personal) {
+    for (const flag of [opts.personal ? "personal_data" : null, opts.instruction ? INSTRUCTION_FLAG : null]) {
+      if (!flag) continue;
       await db.execute(sql`
         UPDATE map_points SET review = jsonb_set(jsonb_set(COALESCE(review, '{}'::jsonb), '{flags}',
-          (COALESCE(review->'flags', '[]'::jsonb) - 'personal_data') || '["personal_data"]'::jsonb), '{verdict}', '"review"'::jsonb)
+          (COALESCE(review->'flags', '[]'::jsonb) - ${flag}::text) || jsonb_build_array(${flag}::text)), '{verdict}', '"review"'::jsonb)
         WHERE id = ${newNode}`);
     }
   }
+}
+
+/**
+ * A job resumed half-way through a window must see the same proposals in the same order as the run that
+ * stored its first moves — even when the prompt changed in between (a deploy) and the cache key with it.
+ * Among the window's stored readings, the one whose proposals match the moves already stored counts; an
+ * older reading is read in the current model. Null when none matches (then the window is read afresh).
+ */
+async function resumedReading(
+  db: Db,
+  subId: string,
+  index: number,
+  done: { ord: number; kern: string }[],
+  parse: (zuege: unknown[]) => MoveOutput[] | null,
+): Promise<MoveOutput[] | null> {
+  const r = await db.execute(sql`
+    SELECT output FROM extractions WHERE submission_id = ${subId} AND window_index = ${index} ORDER BY created_at DESC`);
+  for (const row of r.rows as Row[]) {
+    const raw = ((row.output as { zuege?: Record<string, unknown>[] } | null)?.zuege ?? []).map((z) => ({
+      ...z,
+      ...upgradePair((z.schritt as string | null) ?? null, (z.frage as string | null) ?? null),
+    }));
+    const zuege = parse(raw);
+    if (zuege && done.every((m) => zuege[m.ord - index * 1000]?.kern === m.kern)) return zuege;
+  }
+  return null;
 }
 
 /**
@@ -481,6 +516,28 @@ export async function readFile(deps: KernDeps, c: KernCampaign, fileId: string):
   return { windows: chunks.length };
 }
 
+/** The check against text that speaks to the machine, once per statement; a resumed job reuses the stored answer. */
+async function instructionCheck(deps: KernDeps, c: KernCampaign, sub: Submission, windows: string[]): Promise<InstructionCheck> {
+  const known = await deps.db.execute(sql`
+    SELECT decided FROM judgments WHERE subject_kind = 'submission' AND subject_id = ${sub.id} AND family = ${KERN_INSTRUCTION_FAMILY}`);
+  const stored = (known.rows[0] as Row | undefined)?.decided as InstructionCheck | undefined;
+  if (stored) return stored;
+  const { check, answers, provenance } = await checkInstruction(deps.judge, windows);
+  await saveJudgment(deps.db, {
+    tenantId: c.tenantId,
+    consultationId: c.consultationId,
+    subjectKind: "submission",
+    subjectId: sub.id,
+    family: KERN_INSTRUCTION_FAMILY,
+    // An obvious phrase needs no model: the rule is the judge.
+    provenance: provenance[0] ?? { provider: "typesafe", model: "regel", requestHash: "", requestId: undefined, startedAt: new Date().toISOString(), durationMs: 0, inputTokens: 0 },
+    answers,
+    decided: check,
+  });
+  if (check.flagged) deps.log(`statement ${sub.id} speaks to the machine (${check.hit ? `"${check.hit}"` : `p=${check.p.toFixed(2)}`}): held for the editors`);
+  return check;
+}
+
 export async function decomposeFile(deps: KernDeps, c: KernCampaign, fileId: string): Promise<DecomposeResult> {
   const { db } = deps;
   const sub = await submissionFor(deps, c, fileId);
@@ -491,17 +548,27 @@ export async function decomposeFile(deps: KernDeps, c: KernCampaign, fileId: str
   // A resumed job skips exactly the moves already stored (each move commits on its own): a failure
   // half-way through a window must not lose the rest of it. The window's reading is cached, so the
   // same proposals come back in the same order.
-  const stored = new Set(((await db.execute(sql`SELECT ord FROM moves WHERE submission_id = ${sub.id}`)).rows as Row[]).map((x) => Number(x.ord)));
+  const done = ((await db.execute(sql`SELECT ord, kern FROM moves WHERE submission_id = ${sub.id}`)).rows as Row[]).map((x) => ({
+    ord: Number(x.ord),
+    kern: x.kern as string,
+  }));
+  const stored = new Set(done.map((m) => m.ord));
+  const instruction = (await instructionCheck(deps, c, sub, chunks)).flagged;
+  if (instruction) result.instruction = true;
   let cursor = 0;
   for (const [index, text] of chunks.entries()) {
     const start = Math.max(0, sub.text.indexOf(text, cursor));
     cursor = start + text.length;
-    const zuege = await windowOutput(deps, c, sub, { text, index, count: chunks.length, start });
+    const inWindow = done.filter((m) => Math.floor(m.ord / 1000) === index);
+    const pinned = inWindow.length
+      ? await resumedReading(db, sub.id, index, inWindow, (z) => movesOutput.safeParse({ zuege: z }).data?.zuege ?? null)
+      : null;
+    const zuege = pinned ?? (await windowOutput(deps, c, sub, { text, index, count: chunks.length, start }));
     result.proposed += zuege.length;
     deps.log(`window ${index + 1}/${chunks.length}: ${zuege.length} moves proposed`);
     for (const [i, z] of zuege.entries()) {
       if (stored.has(index * 1000 + i)) continue;
-      await processMove(deps, c, sub, z, index * 1000 + i, nodes, result, { from: start });
+      await processMove(deps, c, sub, z, index * 1000 + i, nodes, result, { from: start, instruction });
     }
   }
   await audit(db, {
@@ -563,22 +630,31 @@ export async function decomposeShort(deps: KernDeps, c: KernCampaign, submission
   if (!s) throw new Error("Die Kurzaussage gibt es nicht mehr.");
   const sub: Submission = { id: s.id as string, text: s.text as string, sender: null, senderType: "privat" };
   const result: DecomposeResult = { windows: 1, proposed: 0, moves: 0, quoteMissing: 0, routes: {}, newNodes: 0 };
-  // Resumed: the moves already stored are skipped one by one (the reading is cached).
-  const stored = new Set(((await db.execute(sql`SELECT ord FROM moves WHERE submission_id = ${sub.id}`)).rows as Row[]).map((x) => Number(x.ord)));
+  // Resumed: the moves already stored are skipped one by one, on the reading they came from.
+  const done = ((await db.execute(sql`SELECT ord, kern FROM moves WHERE submission_id = ${sub.id}`)).rows as Row[]).map((x) => ({
+    ord: Number(x.ord),
+    kern: x.kern as string,
+  }));
+  const stored = new Set(done.map((m) => m.ord));
   const check = await db.execute(sql`
     SELECT decided FROM judgments WHERE subject_kind = 'submission' AND subject_id = ${sub.id} AND family = ${KERN_SHORT_FAMILY}`);
   const rejected = ((check.rows[0] as Row | undefined)?.decided as { node?: string | null; answer?: string; pPersonal?: number } | undefined) ?? undefined;
   const notNode = rejected?.answer === "nein" ? (rejected.node ?? null) : null;
   const personal = (rejected?.pPersonal ?? 0) >= PERSONAL_FROM;
 
-  const zuege = await shortOutput(deps, c, sub);
+  const instruction = (await instructionCheck(deps, c, sub, [sub.text])).flagged;
+  if (instruction) result.instruction = true;
+  const pinned = done.length
+    ? await resumedReading(db, sub.id, 0, done, (z) => shortMovesOutput.safeParse({ zuege: z }).data?.zuege ?? null)
+    : null;
+  const zuege = pinned ?? (await shortOutput(deps, c, sub));
   result.proposed = zuege.length;
   const nodes = await campaignNodes(db, c.consultationId);
   for (const [i, z] of zuege.entries()) {
     if (stored.has(i)) continue;
     // A short text is quoted whole when the model's excerpt cannot be found in it.
     const zz = locateQuote(sub.text, z.zitat) ? z : { ...z, zitat: sub.text };
-    await processMove(deps, c, sub, zz, i, nodes, result, { notNode, personal });
+    await processMove(deps, c, sub, zz, i, nodes, result, { notNode, personal, instruction });
   }
   await audit(db, { tenantId: c.tenantId, actor: "ki", action: "kern.decompose_short", subjectKind: "submission", subjectId: sub.id, payload: result });
   deps.log(`short statement ${sub.id}: ${JSON.stringify(result)}`);
@@ -605,7 +681,7 @@ export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{
     SELECT id, review FROM map_points WHERE consultation_id = ${c.consultationId} AND rolle = 'beitrag' AND status = 'draft'`);
   for (const n of drafts.rows as Row[]) {
     const review = n.review as NodeReview | null;
-    if (!review || review.flags.includes("personal_data")) continue;
+    if (!review || review.flags.includes("personal_data") || review.flags.includes(INSTRUCTION_FLAG)) continue;
     if (review.verdict === "release") {
       await releaseNode(db, { tenantId: c.tenantId, nodeId: n.id as string, actor });
       out.released++;
@@ -623,7 +699,8 @@ export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{
       AND m.route IN ('unsicher', 'gegenteil')
       -- A citizen's "Das meint mein Punkt nicht" and anything with personal data are for a person to decide.
       AND NOT COALESCE((m.decision->>'einspruch')::boolean, false)
-      AND NOT ('personal_data' = ANY(COALESCE(m.flags, '{}')))`);
+      AND NOT ('personal_data' = ANY(COALESCE(m.flags, '{}')))
+      AND NOT (${INSTRUCTION_FLAG}::text = ANY(COALESCE(m.flags, '{}')))`);
   for (const m of waiting.rows as Row[]) {
     await confirmMove(db, { tenantId: c.tenantId, moveId: m.id as string, actor });
     out.confirmed++;
