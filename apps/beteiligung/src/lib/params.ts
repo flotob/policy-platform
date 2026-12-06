@@ -91,7 +91,7 @@ export const QUESTIONS = [
 
 export const STATES = {
   entwurf: { label: "Entwurf", text: "Noch nicht vorbereitet. Nur Ihre Verwaltung sieht das Verfahren." },
-  vorbereitung: { label: "Vorbereitung", text: "Die Maschine wertet Begründung und Unterlagen aus, die Redaktion gibt die ersten Punkte frei." },
+  vorbereitung: { label: "Vorbereitung", text: "Die Maschine zerlegt Ihre Begründung in abstimmbare Aussagen, die Redaktion gibt sie frei." },
   offen: { label: "Offen", text: "Bürgerinnen und Bürger beteiligen sich." },
   auswertung: { label: "Auswertung", text: "Die Beteiligung ist geschlossen; Lager und Befunde werden gerechnet." },
   bericht: { label: "Bericht", text: "Der Bericht wird geschrieben und geprüft." },
