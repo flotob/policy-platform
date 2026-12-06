@@ -201,6 +201,18 @@ export function ProcessForm({ id, params }: { id: string; params: CampaignParams
           </span>
         </label>
       </fieldset>
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="saturationWindow">Ausgeschöpft nach</label>
+          <input id="saturationWindow" name="saturationWindow" type="number" min={5} max={500} className="input" defaultValue={params.saturationWindow} />
+          <span className="hint">Eingaben in Folge ohne neuen Punkt. Dann empfehlen wir, zu schließen; schließen tun Sie.</span>
+        </div>
+        <div className="field">
+          <label htmlFor="rulesDecided">Vom Gemeinderat beschlossen am</label>
+          <input id="rulesDecided" name="rulesDecided" type="date" className="input" defaultValue={params.rulesDecided ?? ""} />
+          <span className="hint">Wenn der Rat diese Spielregeln beschlossen hat. Sie stehen auf der Seite des Verfahrens.</span>
+        </div>
+      </div>
       <div className="form-foot">
         <button type="submit" className="btn" disabled={pending}>
           Speichern

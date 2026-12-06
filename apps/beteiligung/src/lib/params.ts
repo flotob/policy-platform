@@ -28,6 +28,10 @@ export interface CampaignParams {
   editorialMode: EditorialMode;
   /** Open to everyone or only with an invite code. */
   access: "offen" | "einladung";
+  /** The day the council decided these rules, if it did (T5; shown on the procedure's page). */
+  rulesDecided: string | null;
+  /** The last time the rules changed after the participation had opened (T5; shown on the page). */
+  rulesChangedAt: string | null;
 }
 
 export const DEFAULT_PARAMS: CampaignParams = {
@@ -41,6 +45,8 @@ export const DEFAULT_PARAMS: CampaignParams = {
   minParticipants: 50,
   editorialMode: "mensch",
   access: "offen",
+  rulesDecided: null,
+  rulesChangedAt: null,
 };
 
 export function paramsOf(stored: unknown): CampaignParams {

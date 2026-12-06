@@ -29,6 +29,10 @@
 .pub-why { grid-column: 1 / 2; border-top: 1px solid var(--line); padding-top: 28px; }
 .pub-why h2 { font-family: var(--serif); font-size: 24px; font-weight: 600; }
 .pub-why > p { margin-top: 8px; max-width: 60ch; }
+/* The procedure's rules (T5). */
+.pub-rulelist { margin: 16px 0 0; display: grid; gap: 12px; max-width: 64ch; }
+.pub-rulelist dt { font-weight: 600; }
+.pub-rulelist dd { margin: 2px 0 0; }
 /* The town's documents it marked public (B1). */
 .pub-doclist { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; max-width: 64ch; }
 .pub-doclist li { display: grid; gap: 2px; }

@@ -122,7 +122,13 @@ export async function saveProcess(id: string, _prev: ActionState, form: FormData
     end,
     editorialMode: (["mensch", "zwei", "assistiert", "ki"] as const).includes(mode) ? mode : DEFAULT_PARAMS.editorialMode,
     access: field(form, "access") === "einladung" ? "einladung" : "offen",
+    // Exhausted after this many inputs without a new point (E3: set with the town; a small town gets few).
+    saturationWindow: Math.min(500, Math.max(5, Number(field(form, "saturationWindow")) || campaign.params.saturationWindow)),
+    rulesDecided: /^\d{4}-\d{2}-\d{2}$/.test(field(form, "rulesDecided")) ? field(form, "rulesDecided") : null,
   };
+  // T5: a change to the rules after opening stays visible on the procedure's page.
+  const rule = (p: CampaignParams) => JSON.stringify([p.doors, p.editorialMode, p.access, p.saturationWindow, p.end]);
+  if (campaign.state === "offen" && rule(params) !== rule(campaign.params)) params.rulesChangedAt = new Date().toISOString();
   await getDb().execute(sql`UPDATE campaigns SET params = ${JSON.stringify(params)}, updated_at = now() WHERE id = ${campaign.id}`);
   await audit(staff.tenant.id, staff.user.id, "campaign.update_params", campaign.id, params);
   revalidatePath(`/verwaltung/${id}`);

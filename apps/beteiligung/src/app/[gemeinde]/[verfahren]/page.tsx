@@ -9,6 +9,7 @@ import { decisionHead } from "@/lib/beschluss-words";
 import { getPublicCampaign, inviteCounts, publicDocuments } from "@/lib/campaigns";
 import { myContributions } from "@/lib/beitraege";
 import { STEPS } from "@/lib/params";
+import { rulesOf } from "@/lib/spielregeln";
 import { getParticipant } from "@/lib/teilnahme";
 
 import { Beitraege } from "./Beitraege";
@@ -51,14 +52,16 @@ export default async function Einstieg({
   const closed = c.state === "auswertung" || c.state === "bericht" || c.state === "veroeffentlicht";
   const doors = c.params.doors;
   const base = `/${c.tenant.slug}/${c.slug}`;
-  const [stats, me, decision, codes, documents] = await Promise.all([
+  const [stats, me, decision, codes, documents, allCodes] = await Promise.all([
     participation(c),
     // Also after closing: the person's own contributions stay listed, with what became of them.
     getParticipant(c),
     c.state === "veroeffentlicht" ? publicDecision(c.id) : null,
     open ? inviteCounts(c.id) : null,
     publicDocuments(c.id),
+    inviteCounts(c.id),
   ]);
+  const rules = rulesOf(c, allCodes.drawn);
   // A QR code on a letter to residents drawn by lot carries the code (?code=…).
   const letterCode = open && code ? code.replace(/[^A-Za-z0-9-]/g, "").slice(0, 12) : "";
   const [mine, contributions] = me ? await Promise.all([myVotes(c, me.id).then((v) => v.size), myContributions(c, me.id)]) : [0, []];
@@ -197,6 +200,18 @@ export default async function Einstieg({
             </ol>
           </section>
         ) : null}
+        <section className="pub-why pub-rules" aria-labelledby="spielregeln">
+          <h2 id="spielregeln">Spielregeln</h2>
+          <p className="muted">Was für dieses Verfahren gilt. Die Auswertung wendet genau diese Regeln an.</p>
+          <dl className="pub-rulelist">
+            {rules.map((r) => (
+              <div key={r.title}>
+                <dt>{r.title}</dt>
+                <dd>{r.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
         {documents.length ? (
           <section className="pub-why pub-docs" aria-labelledby="unterlagen">
             <h2 id="unterlagen">Unterlagen der Stadt</h2>
