@@ -17,6 +17,17 @@ export const campName = (names: CampNames, g: number) => names?.[g]?.trim() || `
 export const campLabel = (names: CampNames, g: number) => (names?.[g]?.trim() ? `Lager „${names[g]!.trim()}“` : `Lager ${campLetter(g)}`);
 
 const WORDS = ["null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
+/**
+ * How long nothing new has come in, as the staff and the report say it: "Seit 12 Tagen und 100 Eingaben"
+ * (the days only when there are any; older results have none). Capitalised, without a verb.
+ */
+export function quietSince(sat: { streak: number; quietDays?: number }): string {
+  const inputs = sat.streak === 1 ? "einer Eingabe" : `${sat.streak} Eingaben`;
+  const d = sat.quietDays ?? 0;
+  if (!d) return `Seit ${inputs}`;
+  return `Seit ${d === 1 ? "einem Tag" : `${d} Tagen`} und ${inputs}`;
+}
+
 /** Small numbers as words, as in a written report ("Elf von neunzehn" reads, "11 von 19" counts). */
 export const word = (n: number, female = true) => (n === 1 ? (female ? "eine" : "ein") : (WORDS[n] ?? String(n)));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

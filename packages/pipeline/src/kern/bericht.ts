@@ -37,6 +37,7 @@ import {
   lotSummary,
   mediation,
   pct,
+  quietSince,
   stepText,
   tenorText,
   word,
@@ -408,7 +409,7 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
     !sat.inputs
       ? "Eigene Punkte oder Stellungnahmen gab es nicht; ob die Debatte ausgeschöpft war, lässt sich nicht sagen."
       : sat.saturated
-      ? `Die Debatte gilt als ausgeschöpft: Die letzten ${fmt(sat.streak)} Eingaben brachten keinen neuen Punkt.`
+      ? `Die Debatte gilt als ausgeschöpft: ${quietSince(sat)} ist kein neuer Punkt dazugekommen.`
       : `Die Debatte war nicht ausgeschöpft: Von ${fmt(sat.inputs)} Eingaben brachten ${fmt(sat.newPoints)} einen neuen Punkt, ${sat.streak ? `zuletzt ${fmt(sat.streak)} in Folge keinen` : "auch die letzte noch"}; ausgeschöpft wäre sie erst nach ${fmt(sat.window)} Eingaben ohne Neues.`,
   );
   const bridges = r.statements.filter((x) => x.category === "bruecke" && x.check);

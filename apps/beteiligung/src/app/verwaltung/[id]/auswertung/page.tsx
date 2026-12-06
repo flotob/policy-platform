@@ -10,6 +10,7 @@ import { getCampaign } from "@/lib/campaigns";
 import { methodParagraphs, periodOf, questionLabels, townShort } from "@/lib/ergebnis-seite";
 import { countQueue, countReading } from "@/lib/redaktion";
 import { requireStaff } from "@/lib/session";
+import { quietSince } from "@policy/pipeline/kern/text";
 
 import { closeParticipation, makeReport, reopenParticipation, reproposeNames } from "../../auswertung-actions";
 import { CampNamesForm, CampNamesView } from "../../auswertung-forms";
@@ -57,13 +58,13 @@ export default async function Auswertung({ params, searchParams }: { params: Pro
       {
         done: r.saturation.saturated,
         text: r.saturation.saturated
-          ? `Die Debatte ist ausgeschöpft: Die letzten ${n(r.saturation.streak)} Eingaben brachten nichts Neues.`
+          ? `Die Debatte ist ausgeschöpft: ${quietSince(r.saturation)} kam nichts Neues. Schließen ist empfohlen.`
           : `Noch nicht ausgeschöpft: ${
               r.saturation.streak === 0
                 ? "Die letzte Eingabe brachte noch einen neuen Punkt."
                 : r.saturation.streak === 1
                   ? "Die letzte Eingabe brachte nichts Neues, die davor schon."
-                  : `Die letzten ${n(r.saturation.streak)} Eingaben brachten nichts Neues.`
+                  : `${quietSince(r.saturation)} kam nichts Neues.`
             } Als ausgeschöpft gilt die Debatte, wenn ${n(r.saturation.window)} Eingaben in Folge nichts Neues bringen. Schließen geht trotzdem.`,
       },
       {

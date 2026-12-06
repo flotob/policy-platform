@@ -36,14 +36,18 @@ export async function saturation(c: Campaign) {
       EXISTS (SELECT 1 FROM moves m WHERE m.submission_id = s.id AND m.state = 'vorgelegt') AS open
     FROM submissions s WHERE s.consultation_id = ${c.consultationId} AND s.door IN ('statement', 'document')
     ORDER BY s.created_at`);
-  const inputs = r.map((x) => ({ new: x.brought_new as boolean, open: x.open as boolean }));
+  const inputs = r.map((x) => ({ new: x.brought_new as boolean, open: x.open as boolean, at: new Date(String(x.created_at)) }));
   let streak = 0;
   for (let i = inputs.length - 1; i >= 0 && !inputs[i]!.new; i--) streak++;
+  // How long nothing new has come in: since the last input that brought a point, or since the first input.
+  const lastNew = [...inputs].reverse().find((x) => x.new) ?? inputs[0];
+  const quietDays = lastNew && streak ? Math.max(0, Math.floor((Date.now() - lastNew.at.getTime()) / 86_400_000)) : 0;
   const lastN = inputs.slice(-Math.max(1, c.params.saturationWindow));
   return {
     inputs: inputs.length,
     newPoints: inputs.filter((x) => x.new).length,
     streak,
+    quietDays,
     window: c.params.saturationWindow,
     recentNew: lastN.filter((x) => x.new).length,
     open: inputs.filter((x) => x.open).length,
@@ -140,7 +144,7 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
       questions: QUESTIONS.map((q) => ({ key: q.key, label: q.label, steps: q.steps })),
     },
     params: { bridgeThreshold: c.params.bridgeThreshold, minParticipants: c.params.minParticipants },
-    saturation: { inputs: sat.inputs, newPoints: sat.newPoints, streak: sat.streak, window: sat.window, saturated: sat.saturated, series: sat.series },
+    saturation: { inputs: sat.inputs, newPoints: sat.newPoints, streak: sat.streak, quietDays: sat.quietDays, window: sat.window, saturated: sat.saturated, series: sat.series },
     inputs: { shortPoints: Number(x.short_points), uploads: Number(x.uploads), files: senders },
   };
 }

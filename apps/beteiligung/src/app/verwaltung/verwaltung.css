@@ -32,6 +32,8 @@
 .ws-link { font-family: var(--serif); font-size: 18px; font-weight: 600; text-decoration: none; }
 .ws-link:hover { text-decoration: underline; }
 .ws-q { display: block; margin-top: 2px; }
+/* An open participation that brings nothing new any more (E3): the town is told, the town closes. */
+.ws-hint { display: block; margin-top: 4px; color: var(--warn); font-weight: 600; }
 
 .state { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 5px; background: var(--line); color: var(--ink-2); white-space: nowrap; }
 .state-vorbereitung { background: var(--warn-soft); color: var(--warn); }

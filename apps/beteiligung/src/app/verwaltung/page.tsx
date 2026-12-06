@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { listCampaigns } from "@/lib/campaigns";
+import { saturation } from "@/lib/auswertung";
+import { getCampaign, listCampaigns } from "@/lib/campaigns";
 import { kommuneById } from "@/lib/kommune";
 import { appUrl } from "@/lib/mail";
 import { listTeam } from "@/lib/team";
@@ -15,6 +16,19 @@ export default async function Verwaltung({ searchParams }: { searchParams: Promi
   const staff = await requireStaff();
   const { fehler, willkommen } = await searchParams;
   const [campaigns, k, team] = await Promise.all([listCampaigns(staff.tenant.id), kommuneById(staff.tenant.id), listTeam(staff.tenant.id)]);
+  // An open participation that brings nothing new any more: the town is told, the town closes (E3, Florian 2026-12-06).
+  const exhausted = new Set(
+    (
+      await Promise.all(
+        campaigns
+          .filter((c) => c.state === "offen")
+          .map(async (c) => {
+            const full = await getCampaign(staff.tenant.id, c.id);
+            return full && (await saturation(full)).saturated ? c.id : null;
+          }),
+      )
+    ).filter(Boolean),
+  );
   const s = k?.settings;
   const steps = [
     {
@@ -125,6 +139,11 @@ export default async function Verwaltung({ searchParams }: { searchParams: Promi
                 <td>
                   <span className={`state state-${c.state}`}>{STATES[c.state].label}</span>
                   {c.fictional ? <span className="tag">Beispiel</span> : null}
+                  {exhausted.has(c.id) ? (
+                    <Link href={`/verwaltung/${c.id}/auswertung`} className="small ws-hint">
+                      Ausgeschöpft, Schließen empfohlen
+                    </Link>
+                  ) : null}
                 </td>
                 <td className="num">{c.files}</td>
                 <td className="muted">{date.format(new Date(c.updatedAt))}</td>

@@ -5,6 +5,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { getCampaign } from "@/lib/campaigns";
 import { camps, gaps, participationStats, saturation, thinStatements } from "@/lib/lagebild";
 import { requireStaff } from "@/lib/session";
+import { quietSince } from "@policy/pipeline/kern/text";
 
 import "./lagebild.css";
 
@@ -122,9 +123,9 @@ export default async function Lagebild({ params }: { params: Promise<{ id: strin
           <>
             <p className="lb-lead">
               {sat.saturated
-                ? `Gesättigt: Seit ${n(sat.streak)} Eingaben ist kein neuer Punkt mehr dazugekommen.`
+                ? `Ausgeschöpft: ${quietSince(sat)} ist kein neuer Punkt mehr dazugekommen. Wir empfehlen, die Beteiligung zu schließen; wann, entscheiden Sie.`
                 : sat.streak
-                  ? `Seit ${n(sat.streak)} ${sat.streak === 1 ? "Eingabe" : "Eingaben"} kein neuer Punkt. Als gesättigt gilt die Beteiligung nach ${n(sat.window)} Eingaben ohne neuen Punkt.`
+                  ? `${quietSince(sat)} kein neuer Punkt. Als ausgeschöpft gilt die Beteiligung nach ${n(sat.window)} Eingaben ohne neuen Punkt.`
                   : "Die letzte Eingabe hat einen neuen Punkt gebracht."}
             </p>
             <div className="lb-strip" aria-label={`${sat.inputs} Eingaben, ${sat.newPoints} davon mit neuem Punkt`}>

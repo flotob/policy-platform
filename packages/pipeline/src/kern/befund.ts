@@ -128,6 +128,8 @@ export interface Saturation {
   inputs: number;
   newPoints: number;
   streak: number;
+  /** Whole days since an input last brought a new point (at closing, for a stored result); absent in older results. */
+  quietDays?: number;
   window: number;
   saturated: boolean;
   series: boolean[];
