@@ -229,9 +229,17 @@ export async function uploadStatement(gemeinde: string, verfahren: string, _prev
 export async function objectToAssignment(gemeinde: string, verfahren: string, token: string, moveId: string, kind: "punkt" | "etikett" = "punkt"): Promise<void> {
   const { c, base } = await open(gemeinde, verfahren);
   const db = getDb();
-  const mark = kind === "etikett" ? '{"einspruch": true, "etikett": true}' : '{"einspruch": true}';
-  const r = await db.execute(sql`
-    UPDATE moves m SET state = 'vorgelegt', decision = COALESCE(m.decision, '{}'::jsonb) || ${mark}::jsonb
+  // An objection to the label leaves the assignment and the vote as they are; the editors look at the label
+  // (Codex review: the vote must not drop out while it waits).
+  const r =
+    kind === "etikett"
+      ? await db.execute(sql`
+    UPDATE moves m SET decision = COALESCE(m.decision, '{}'::jsonb) || '{"etikett": true, "etikett_offen": true}'::jsonb
+    FROM submissions s WHERE m.id = ${moveId} AND m.submission_id = s.id AND s.tracking_token = ${token}
+      AND s.consultation_id = ${c.consultationId} AND m.state = 'verknuepft'
+    RETURNING m.id`)
+      : await db.execute(sql`
+    UPDATE moves m SET state = 'vorgelegt', decision = COALESCE(m.decision, '{}'::jsonb) || '{"einspruch": true}'::jsonb
     FROM submissions s WHERE m.id = ${moveId} AND m.submission_id = s.id AND s.tracking_token = ${token}
       AND s.consultation_id = ${c.consultationId} AND m.state = 'verknuepft'
     RETURNING m.id`);
@@ -294,6 +302,7 @@ export async function saveAngaben(gemeinde: string, verfahren: string, form: For
         stadtteil: c.params.stadtteile.includes(stadtteil) ? stadtteil : null,
         alter: (ALTERSGRUPPEN as readonly string[]).includes(alter) ? alter : null,
       };
-  await getDb().execute(sql`UPDATE participants SET angaben = ${JSON.stringify(angaben)} WHERE id = ${p.id}`);
+  // Only once: a stale tab cannot overwrite what was given (or declined) before.
+  await getDb().execute(sql`UPDATE participants SET angaben = ${JSON.stringify(angaben)} WHERE id = ${p.id} AND angaben IS NULL`);
   redirect(`${base}/abstimmen?wahl=1`);
 }

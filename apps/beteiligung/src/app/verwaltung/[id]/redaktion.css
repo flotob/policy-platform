@@ -129,3 +129,8 @@
 .rd-report ul { margin: 0; padding-left: 18px; }
 .rd-report-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .rd-report-actions .input { flex: 1 1 260px; min-height: 34px; padding-block: 4px; font-size: 14px; }
+
+/* T3: a statement in Leichte Sprache under its original. */
+.pt-leicht { margin-top: 6px; }
+.pt-leicht summary { cursor: pointer; }
+.pt-leicht-form { display: grid; gap: 6px; margin-top: 6px; max-width: 560px; }

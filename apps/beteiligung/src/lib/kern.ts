@@ -37,7 +37,7 @@ export async function kernDeps(log: (m: string) => void): Promise<KernDeps> {
   return { db: getDb(), llm, judge, log };
 }
 
-export type JobKind = "skelett" | "zerlegen" | "kurzaussage" | "lagernamen" | "bericht";
+export type JobKind = "skelett" | "zerlegen" | "kurzaussage" | "lagernamen" | "bericht" | "leicht";
 
 export async function enqueue(
   tenantId: string,

@@ -38,6 +38,7 @@ import {
   skeletonOutput,
   skeletonPrompt,
   SKELETON_SYSTEM,
+  DOCUMENTS_MAX,
   type KernContext,
   type MoveOutput,
   type SkeletonOutput,
@@ -76,21 +77,33 @@ type Row = Record<string, unknown>;
 
 
 /** B3: the town's draft and documents as text (scans read by the machine), for the skeleton. */
-async function townDocuments(deps: KernDeps, c: KernCampaign): Promise<{ name: string; text: string }[]> {
-  const files = await deps.db.execute(sql`
-    SELECT filename, mime, content FROM campaign_files WHERE campaign_id = ${c.id} AND role IN ('entwurf', 'unterlage')
+async function townDocuments(deps: KernDeps, c: KernCampaign): Promise<{ docs: { name: string; text: string }[]; omitted: string[] }> {
+  // Names first, the bodies one at a time: reading stops once the prompt's budget is spent (Codex review).
+  const list = await deps.db.execute(sql`
+    SELECT id, filename FROM campaign_files WHERE campaign_id = ${c.id} AND role IN ('entwurf', 'unterlage')
     ORDER BY role = 'entwurf' DESC, created_at`);
   const out: { name: string; text: string }[] = [];
-  for (const f of files.rows as Row[]) {
+  const omitted: string[] = [];
+  let used = 0;
+  for (const item of list.rows as Row[]) {
+    if (used >= DOCUMENTS_MAX) {
+      omitted.push(item.filename as string);
+      continue;
+    }
+    const f = (await deps.db.execute(sql`SELECT filename, mime, content FROM campaign_files WHERE id = ${item.id as string}`)).rows[0] as Row;
     try {
       const text = await extractFileText(new Uint8Array(f.content as Buffer), f.filename as string, (f.mime as string | null) ?? null, readScan(deps.llm));
-      if (text.trim()) out.push({ name: f.filename as string, text });
+      if (text.trim()) {
+        out.push({ name: f.filename as string, text });
+        used += text.length;
+      }
     } catch (e) {
-      // A document that cannot be read is left out of the skeleton; the town still sees it in its list.
+      // A document that cannot be read is left out of the skeleton; the job's result names it for the town.
       deps.log(`skeleton: ${f.filename as string} not readable (${(e as Error).message})`);
+      omitted.push(f.filename as string);
     }
   }
-  return out;
+  return { docs: out, omitted };
 }
 
 /**
@@ -112,7 +125,8 @@ async function premiseSource(
   const stelle = found && where ? { zitat: where.slice(found.start, found.end), datei: p.datei ?? null } : null;
   if (stelle) await tx.execute(sql`UPDATE map_points SET proposal = proposal || ${JSON.stringify({ stelle })}::jsonb WHERE id = ${nodeId}`);
   const q = p.quelle;
-  if (!q) return;
+  // Only a source whose passage is really in the town's documents counts (Codex review: no invented citations).
+  if (!q || !stelle) return;
   const r = await tx.execute(sql`
     INSERT INTO belege (tenant_id, consultation_id, art, titel, herausgeber, jahr, link, created_by)
     VALUES (${c.tenantId}, ${c.consultationId}, ${q.art}, ${q.titel}, ${q.herausgeber}, ${q.jahr}, ${q.link}, 'stadt') RETURNING id`);
@@ -163,7 +177,7 @@ async function saveReview(deps: KernDeps, c: KernCampaign, nodeId: string, text:
 
 // ——— E2: start skeleton ——————————————————————————————————————————————————
 
-export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<{ nodes: number; hash: string }> {
+export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<{ nodes: number; hash: string; omitted?: string[] }> {
   const { db } = deps;
   const released = await db.execute(sql`
     SELECT 1 FROM map_points WHERE consultation_id = ${c.consultationId} AND rolle IN ('schluss', 'praemisse') AND status = 'released' LIMIT 1`);
@@ -171,7 +185,7 @@ export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<
 
   // B3: the town's own documents are read too — to point each premise at its passage and to take the
   // town's own figures and studies into the evidence register.
-  const documents = await townDocuments(deps, c);
+  const { docs: documents, omitted } = await townDocuments(deps, c);
   const context = { ...c.context, documents };
   const { output } = await deps.llm.generateStructured({ system: SKELETON_SYSTEM, prompt: skeletonPrompt(context), schema: skeletonJsonSchema });
   const sk = skeletonOutput.parse(output);
@@ -211,11 +225,14 @@ export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<
     await tx.execute(sql`
       UPDATE map_points SET beleg_id = NULL
       WHERE consultation_id = ${c.consultationId} AND rolle IN ('schluss', 'praemisse') AND status = 'rejected' AND beleg_id IS NOT NULL`);
-    await tx.execute(sql`
-      DELETE FROM belege b WHERE b.consultation_id = ${c.consultationId} AND b.created_by = 'stadt'
-        AND NOT EXISTS (SELECT 1 FROM map_points p WHERE p.beleg_id = b.id)
-        AND NOT EXISTS (SELECT 1 FROM moves m WHERE m.beleg_id = b.id)
-        AND NOT EXISTS (SELECT 1 FROM belege x WHERE x.merged_into = b.id)`);
+    // Twice: folded entries first, then the entries they were folded into, once nothing refers to them.
+    for (let pass = 0; pass < 2; pass++) {
+      await tx.execute(sql`
+        DELETE FROM belege b WHERE b.consultation_id = ${c.consultationId} AND b.created_by = 'stadt'
+          AND NOT EXISTS (SELECT 1 FROM map_points p WHERE p.beleg_id = b.id)
+          AND NOT EXISTS (SELECT 1 FROM moves m WHERE m.beleg_id = b.id)
+          AND NOT EXISTS (SELECT 1 FROM belege x WHERE x.merged_into = b.id)`);
+    }
     const schluss = await createNode(tx, {
       tenantId: c.tenantId,
       consultationId: c.consultationId,
@@ -253,7 +270,7 @@ export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<
   });
   for (const n of created) await saveReview(deps, c, n.id, n.text, []);
   deps.log(`skeleton: ${created.length} nodes`);
-  return { nodes: created.length, hash: justificationHash(c.context) };
+  return { nodes: created.length, hash: justificationHash(c.context), ...(omitted.length ? { omitted } : {}) };
 }
 
 // ——— Z1–Z5: one uploaded statement ——————————————————————————————————————————
@@ -778,6 +795,9 @@ export async function decomposeShort(deps: KernDeps, c: KernCampaign, submission
 export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{ released: number; rejected: number; confirmed: number }> {
   if (c.params.editorialMode !== "ki") return { released: 0, rejected: 0, confirmed: 0 };
   const { db } = deps;
+  // The town may have switched the mode while this job was reading (e.g. to "zwei"): the mode now decides.
+  const now = await db.execute(sql`SELECT params->>'editorialMode' AS mode FROM campaigns WHERE id = ${c.id}`);
+  if (((now.rows[0] as Row | undefined)?.mode ?? "mensch") !== "ki") return { released: 0, rejected: 0, confirmed: 0 };
   const random = deps.random ?? Math.random;
   const actor = `ki:${process.env.TYPESAFE_DEFAULT_MODEL ?? "jev"}`;
   const out = { released: 0, rejected: 0, confirmed: 0 };
@@ -819,8 +839,9 @@ export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{
       AND (EXISTS (SELECT 1 FROM moves pm JOIN belege pb ON pb.id = pm.beleg_id JOIN submissions ps ON ps.id = pm.submission_id
                    WHERE COALESCE(pb.merged_into, pb.id) = r.id AND pm.state <> 'verworfen'
                      AND ps.author_org IS NOT NULL AND COALESCE(ps.author_type, '') <> 'privat')
-           -- The town's own sources (B3).
-           OR EXISTS (SELECT 1 FROM map_points pn JOIN belege pb ON pb.id = pn.beleg_id WHERE COALESCE(pb.merged_into, pb.id) = r.id))`);
+           )
+      -- The town's own sources (B3) may come from documents it did not publish: a person confirms those.
+      AND r.created_by <> 'stadt'`);
   deps.log(`machine decided: ${JSON.stringify(out)}`);
   return out;
 }

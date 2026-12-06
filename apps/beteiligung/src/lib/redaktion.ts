@@ -31,10 +31,13 @@ export interface Node {
   einwand: string | null;
   review: NodeReview | null;
   releasedBy: string | null;
+  /** T3: the statement in Leichte Sprache, drafted by the machine, released by the editors. */
+  leicht: string | null;
+  leichtStatus: "entwurf" | "frei" | null;
   /** B3: where a premise stands in the town's justification or one of its documents, verbatim. */
   stelle: { zitat: string; datei: string | null } | null;
   /** Mode "zwei": what one person released or changed and waits for a second (lib/zwei.ts). */
-  pendingSecond: { by: string; at: string; kind: "freigabe" | "aenderung" } | null;
+  pendingSecond: { by: string; at: string; kind: "freigabe" | "aenderung"; edits?: Record<string, unknown> } | null;
   createdAt: string;
   /** Moves that belong to the node (linked or waiting with it), by stance. */
   agree: number;
@@ -90,10 +93,12 @@ function toNode(r: Row): Node {
     einwand: (r.einwand as string | null) ?? null,
     review: (r.review as NodeReview | null) ?? null,
     releasedBy: (r.released_by as string | null) ?? null,
+    leicht: (r.leicht as string | null) ?? null,
+    leichtStatus: (r.leicht_status as "entwurf" | "frei" | null) ?? null,
     stelle: ((r.proposal as { stelle?: { zitat: string; datei: string | null } } | null)?.stelle ?? null),
-    pendingSecond: (r.zweite_freigabe as { done?: boolean; by: string; at: string; kind: "freigabe" | "aenderung" } | null)?.done
+    pendingSecond: (r.zweite_freigabe as { done?: boolean } | null)?.done
       ? null
-      : ((r.zweite_freigabe as { by: string; at: string; kind: "freigabe" | "aenderung" } | null) ?? null),
+      : ((r.zweite_freigabe as { by: string; at: string; kind: "freigabe" | "aenderung"; edits?: Record<string, unknown> } | null) ?? null),
     createdAt: String(r.created_at),
     agree: Number(r.agree ?? 0),
     disagree: Number(r.disagree ?? 0),
@@ -203,8 +208,11 @@ export async function loadQueue(consultationId: string): Promise<Queue> {
     WHERE p.consultation_id = ${consultationId} AND p.rolle IS NOT NULL AND p.status = 'draft'
     ORDER BY CASE p.rolle WHEN 'schluss' THEN 0 WHEN 'praemisse' THEN 1 ELSE 2 END, p.created_at, p.ord`);
   const all = nodes.map(toNode);
+  // Also contributions whose author objected to the point's label (they stay attached; R2).
   const uncertain = await rows(sql`${MOVE_SELECT} JOIN map_points p ON p.id = m.map_point_id
-    WHERE m.consultation_id = ${consultationId} AND m.state = 'vorgelegt' AND p.status = 'released' ORDER BY m.created_at`);
+    WHERE m.consultation_id = ${consultationId} AND p.status = 'released'
+      AND (m.state = 'vorgelegt' OR (m.state = 'verknuepft' AND COALESCE((m.decision->>'etikett_offen')::boolean, false)))
+    ORDER BY m.created_at`);
   const samples = await rows(sql`${MOVE_SELECT}
     WHERE m.consultation_id = ${consultationId} AND m.sample AND m.state <> 'vorgelegt' AND (m.decision->>'geprueft') IS NULL
     ORDER BY m.decided_at`);
@@ -234,7 +242,8 @@ export async function countQueue(consultationId: string): Promise<number> {
     SELECT
       (SELECT count(*) FROM map_points WHERE consultation_id = ${consultationId} AND rolle IS NOT NULL AND status = 'draft')
     + (SELECT count(*) FROM moves m JOIN map_points p ON p.id = m.map_point_id
-        WHERE m.consultation_id = ${consultationId} AND m.state = 'vorgelegt' AND p.status = 'released')
+        WHERE m.consultation_id = ${consultationId} AND p.status = 'released'
+          AND (m.state = 'vorgelegt' OR (m.state = 'verknuepft' AND COALESCE((m.decision->>'etikett_offen')::boolean, false))))
     + (SELECT count(*) FROM moves WHERE consultation_id = ${consultationId} AND sample AND state <> 'vorgelegt' AND (decision->>'geprueft') IS NULL)
     AS n`);
   return Number(r[0]!.n);

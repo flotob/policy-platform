@@ -41,6 +41,8 @@ export interface Statement {
   pass: number;
   /** Evidence offered in the statements behind it, by class. */
   evidence: Record<string, number>;
+  /** T3: the released version in Leichte Sprache, if any. */
+  leicht?: string | null;
 }
 
 function toStatement(r: Row): Statement {
@@ -58,6 +60,7 @@ function toStatement(r: Row): Statement {
     disagree: Number(r.disagree ?? 0),
     pass: Number(r.pass ?? 0),
     evidence: (r.evidence as Record<string, number> | null) ?? {},
+    leicht: (r.leicht as string | null) ?? null,
   };
 }
 
@@ -65,6 +68,7 @@ function toStatement(r: Row): Statement {
 export async function statementsUnderVote(c: Campaign): Promise<Statement[]> {
   const r = await getDb().execute(sql`
     SELECT p.id, p.ord, p.rolle, p.typ, p.text, p.schritt, p.frage, p.richtung, p.version,
+      CASE WHEN p.leicht_status = 'frei' THEN p.leicht END AS leicht,
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = 1)::int AS agree,
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = -1)::int AS disagree,
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = 0)::int AS pass,

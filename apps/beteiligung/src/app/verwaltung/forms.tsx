@@ -201,11 +201,23 @@ export function ProcessForm({ id, params }: { id: string; params: CampaignParams
           </span>
         </label>
       </fieldset>
+      <label className="check">
+        <input type="checkbox" name="leichteSprache" defaultChecked={params.leichteSprache} />
+        <span>
+          <strong>Aussagen auch in Leichter Sprache.</strong> Die Maschine entwirft zu jeder Aussage eine Fassung in Leichter Sprache, die
+          Redaktion gibt sie frei. Abgestimmt wird immer über dieselbe Aussage.
+        </span>
+      </label>
       <div className="field-row">
         <div className="field">
           <label htmlFor="saturationWindow">Ausgeschöpft nach</label>
           <input id="saturationWindow" name="saturationWindow" type="number" min={5} max={500} className="input" defaultValue={params.saturationWindow} />
           <span className="hint">Eingaben in Folge ohne neuen Punkt. Dann empfehlen wir, zu schließen; schließen tun Sie.</span>
+        </div>
+        <div className="field">
+          <label htmlFor="householdMax">Personen je Haushaltscode</label>
+          <input id="householdMax" name="householdMax" type="number" min={1} max={20} className="input" defaultValue={params.householdMax} />
+          <span className="hint">So viele Personen eines Haushalts können einen Code vom Abfallkalender nutzen.</span>
         </div>
         <div className="field">
           <label htmlFor="stadtteile">Stadtteile für freiwillige Angaben</label>

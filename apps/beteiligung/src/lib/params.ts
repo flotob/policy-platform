@@ -38,6 +38,8 @@ export interface CampaignParams {
   stadtteile: string[];
   /** T4: the emergency brake, pulled by the town: only drawn and confirmed votes count, with the reason. */
   notbremse: { am: string; grund: string } | null;
+  /** T3: every statement also in Leichte Sprache (default on; the town can switch it off). */
+  leichteSprache: boolean;
 }
 
 export const DEFAULT_PARAMS: CampaignParams = {
@@ -56,6 +58,7 @@ export const DEFAULT_PARAMS: CampaignParams = {
   householdMax: 5,
   stadtteile: [],
   notbremse: null,
+  leichteSprache: true,
 };
 
 /** T1: the age groups of the voluntary details. */

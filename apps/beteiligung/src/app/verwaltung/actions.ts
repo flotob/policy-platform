@@ -126,12 +126,17 @@ export async function saveProcess(id: string, _prev: ActionState, form: FormData
     saturationWindow: Math.min(500, Math.max(5, Number(field(form, "saturationWindow")) || campaign.params.saturationWindow)),
     rulesDecided: /^\d{4}-\d{2}-\d{2}$/.test(field(form, "rulesDecided")) ? field(form, "rulesDecided") : null,
     // T1: the town's districts, one per line, at most 40.
+    leichteSprache: form.has("leichteSprache"),
+    householdMax: Math.min(20, Math.max(1, Number(field(form, "householdMax")) || campaign.params.householdMax)),
     stadtteile: [...new Set(field(form, "stadtteile").split("\n").map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 40),
   };
   // T5: a change to the rules after opening stays visible on the procedure's page.
-  const rule = (p: CampaignParams) => JSON.stringify([p.doors, p.editorialMode, p.access, p.saturationWindow, p.end]);
+  const rule = (p: CampaignParams) => JSON.stringify([p.doors, p.editorialMode, p.access, p.saturationWindow, p.start, p.end, p.householdMax, p.leichteSprache]);
   if (campaign.state === "offen" && rule(params) !== rule(campaign.params)) params.rulesChangedAt = new Date().toISOString();
-  await getDb().execute(sql`UPDATE campaigns SET params = ${JSON.stringify(params)}, updated_at = now() WHERE id = ${campaign.id}`);
+  // The brake is not a setting of this form: whatever is stored now stays (pulled or released meanwhile).
+  await getDb().execute(sql`
+    UPDATE campaigns SET params = ${JSON.stringify(params)}::jsonb || jsonb_build_object('notbremse', params->'notbremse'), updated_at = now()
+    WHERE id = ${campaign.id}`);
   await audit(staff.tenant.id, staff.user.id, "campaign.update_params", campaign.id, params);
   revalidatePath(`/verwaltung/${id}`);
   return { ok: "Gespeichert." };
@@ -239,9 +244,13 @@ export async function pullBrake(id: string, form: FormData): Promise<void> {
   const { staff, campaign } = await own(id);
   const grund = field(form, "grund").slice(0, 400);
   if (campaign.state !== "offen" || grund.length < 10) redirect(`/verwaltung/${id}/lagebild?bremse=grund#notbremse`);
-  const params: CampaignParams = { ...campaign.params, notbremse: { am: new Date().toISOString(), grund } };
-  await getDb().execute(sql`UPDATE campaigns SET params = ${JSON.stringify(params)}, updated_at = now() WHERE id = ${campaign.id}`);
-  await audit(staff.tenant.id, staff.user.id, "campaign.notbremse", campaign.id, { grund });
+  // Only this key, and only while open: a settings save or the closing cannot overwrite or miss it.
+  const now = new Date().toISOString();
+  const r = await getDb().execute(sql`
+    UPDATE campaigns SET params = jsonb_set(jsonb_set(params, '{notbremse}', ${JSON.stringify({ am: now, grund })}::jsonb), '{rulesChangedAt}', to_jsonb(${now}::text)),
+      updated_at = now()
+    WHERE id = ${campaign.id} AND state = 'offen' RETURNING id`);
+  if (r.rows.length) await audit(staff.tenant.id, staff.user.id, "campaign.notbremse", campaign.id, { grund });
   revalidatePath(`/verwaltung/${id}`, "layout");
   redirect(`/verwaltung/${id}/lagebild#notbremse`);
 }
@@ -249,9 +258,11 @@ export async function pullBrake(id: string, form: FormData): Promise<void> {
 export async function releaseBrake(id: string): Promise<void> {
   const { staff, campaign } = await own(id);
   if (campaign.state !== "offen") redirect(`/verwaltung/${id}/lagebild#notbremse`);
-  const params: CampaignParams = { ...campaign.params, notbremse: null };
-  await getDb().execute(sql`UPDATE campaigns SET params = ${JSON.stringify(params)}, updated_at = now() WHERE id = ${campaign.id}`);
-  await audit(staff.tenant.id, staff.user.id, "campaign.notbremse_geloest", campaign.id, {});
+  const now = new Date().toISOString();
+  const r = await getDb().execute(sql`
+    UPDATE campaigns SET params = jsonb_set(jsonb_set(params, '{notbremse}', 'null'::jsonb), '{rulesChangedAt}', to_jsonb(${now}::text)), updated_at = now()
+    WHERE id = ${campaign.id} AND state = 'offen' RETURNING id`);
+  if (r.rows.length) await audit(staff.tenant.id, staff.user.id, "campaign.notbremse_geloest", campaign.id, {});
   revalidatePath(`/verwaltung/${id}`, "layout");
   redirect(`/verwaltung/${id}/lagebild#notbremse`);
 }
@@ -299,9 +310,19 @@ export async function openCampaign(id: string): Promise<void> {
   if (!(c.hasSkeleton && c.skeletonOpen === 0 && c.rootReleased && c.stepsCovered === 4)) redirect(`/verwaltung/${id}#freischalten`);
   await getDb().execute(sql`UPDATE campaigns SET state = 'offen', updated_at = now() WHERE id = ${campaign.id}`);
   await audit(staff.tenant.id, staff.user.id, "campaign.state", campaign.id, { from: campaign.state, to: "offen", released: c.released });
+  // T3: the statements in Leichte Sprache, drafted by the machine for the editors.
+  if (campaign.params.leichteSprache) await enqueue(staff.tenant.id, campaign.id, "leicht");
   revalidatePath(`/verwaltung/${id}`, "layout");
   revalidatePath(`/${staff.tenant.slug}/${campaign.slug}`);
   redirect(`/verwaltung/${id}#freischalten`);
+}
+
+/** T3: drafts in Leichte Sprache for the statements that have none yet (e.g. new points since opening). */
+export async function queueLeicht(id: string): Promise<void> {
+  const { campaign } = await own(id);
+  if (campaign.params.leichteSprache && (campaign.state === "vorbereitung" || campaign.state === "offen")) await enqueue(campaign.tenantId, campaign.id, "leicht");
+  revalidatePath(`/verwaltung/${id}`, "layout");
+  redirect(`/verwaltung/${id}/punkte`);
 }
 
 /** A failed job gets another go (e.g. after the database or the model was away). */

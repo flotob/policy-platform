@@ -69,3 +69,7 @@ body:has(.pub-foot) .legal-foot { display: none; }
   .site-menu-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
   .site-menu-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 }
+
+/* T3: the fixed page in Leichte Sprache — larger type, one statement per line. */
+.legal.leicht p, .legal.leicht li { font-size: 19px; line-height: 1.6; max-width: 46ch; }
+.legal.leicht h2 { margin-top: 32px; }

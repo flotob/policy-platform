@@ -21,7 +21,7 @@
  */
 
 import { sql } from "@policy/db";
-import { audit, decomposeFile, decomposeShort, machineDecides, proposeCampNames, proposeSkeleton, readFile, readShort, syncDerivedVotes, writeAndCheck } from "@policy/pipeline/kern";
+import { audit, decomposeFile, decomposeShort, draftLeicht, machineDecides, proposeCampNames, proposeSkeleton, readFile, readShort, syncDerivedVotes, writeAndCheck } from "@policy/pipeline/kern";
 
 import { getResult, setCampNames } from "./auswertung";
 import { forgetUnconfirmed, notifyPending } from "./folgen";
@@ -102,6 +102,27 @@ export async function runJob(job: Row): Promise<void> {
   let result: unknown;
   if (job.kind === "skelett") {
     result = await proposeSkeleton(deps, c);
+  } else if (job.kind === "leicht") {
+    // T3: drafts in Leichte Sprache for every statement under vote that has none; in machine mode they are released at once.
+    const open = await db.execute(sql`
+      SELECT id, ord, text FROM map_points
+      WHERE consultation_id = ${campaign.consultationId} AND status = 'released' AND rolle IS NOT NULL AND leicht IS NULL ORDER BY ord`);
+    const rows = open.rows as Row[];
+    let drafted = 0;
+    for (let i = 0; i < rows.length; i += 30) {
+      const batch = rows.slice(i, i + 30);
+      const out = await draftLeicht(deps.llm, batch.map((x) => ({ nr: Number(x.ord), text: x.text as string })), { town: c.context.town, measure: campaign.measure });
+      for (const x of batch) {
+        const leicht = out.get(Number(x.ord));
+        if (!leicht) continue;
+        // Only if the wording did not change meanwhile (an edit drops the old version).
+        const w = await db.execute(sql`
+          UPDATE map_points SET leicht = ${leicht}, leicht_status = ${campaign.params.editorialMode === "ki" ? "frei" : "entwurf"}
+          WHERE id = ${x.id as string} AND text = ${x.text as string} AND leicht IS NULL RETURNING id`);
+        drafted += w.rows.length;
+      }
+    }
+    result = { drafted };
   } else if (job.kind === "lagernamen") {
     // The machine proposes; the editors confirm. A confirmed naming is never overwritten.
     const saved = await getResult(campaign.id, job.result_id as string);

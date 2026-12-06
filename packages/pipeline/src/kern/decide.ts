@@ -147,7 +147,10 @@ export async function editNode(db: Db, a: { tenantId: string; consultationId?: s
     await tx.execute(sql`
       UPDATE map_points SET text = ${f.text.trim()}, label = ${f.label.trim().slice(0, 60)}, typ = ${f.typ}, schritt = ${f.schritt},
         frage = ${f.frage}, richtung = ${f.richtung}, einwand = ${f.einwand},
-        version = version + ${a.newVersion && f.text.trim() !== before.text ? 1 : 0}
+        version = version + ${a.newVersion && f.text.trim() !== before.text ? 1 : 0},
+        -- T3: a changed wording drops its Leichte-Sprache version; the machine drafts a new one.
+        leicht = CASE WHEN ${f.text.trim() !== before.text} THEN NULL ELSE leicht END,
+        leicht_status = CASE WHEN ${f.text.trim() !== before.text} THEN NULL ELSE leicht_status END
       WHERE id = ${a.nodeId}`);
     await audit(tx, {
       tenantId: a.tenantId,
@@ -219,6 +222,14 @@ export async function confirmMove(db: Db, a: { tenantId: string; consultationId?
         UPDATE moves SET decision = ${JSON.stringify({ ...(decision ?? {}), geprueft: a.actor, geprueftAt: new Date().toISOString() })}
         WHERE id = ${a.moveId}`);
       await audit(tx, { tenantId: a.tenantId, actor: a.actor, action: "kern.move.sample_ok", subjectKind: "move", subjectId: a.moveId });
+      return;
+    }
+    // R2: the label objection is answered (the label stays or the editors changed it on the point); the vote stayed all along.
+    if (move.state === "verknuepft" && (decision?.etikett_offen as boolean | undefined)) {
+      const { etikett_offen: _, ...rest } = decision ?? {};
+      await tx.execute(sql`
+        UPDATE moves SET decision = ${JSON.stringify({ ...rest, etikett_geprueft: a.actor, etikett_geprueftAt: new Date().toISOString() })} WHERE id = ${a.moveId}`);
+      await audit(tx, { tenantId: a.tenantId, actor: a.actor, action: "kern.move.label_checked", subjectKind: "move", subjectId: a.moveId });
       return;
     }
     if (move.state !== "vorgelegt" || !move.map_point_id) throw new DecisionError("Über diesen Beitrag ist schon entschieden.");

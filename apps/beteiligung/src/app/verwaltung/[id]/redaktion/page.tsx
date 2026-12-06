@@ -334,8 +334,9 @@ export default async function Redaktion({
                 <Recommendation node={node} mode={mode} />
                 {canDecide ? (
                   <NodeEditor
-                    key={node.id}
-                    node={node}
+                    key={`${node.id}${node.pendingSecond?.at ?? ""}`}
+                    // Mode "zwei": a second person sees, and agrees to, exactly the wording the first one released.
+                    node={mode === "zwei" && node.pendingSecond?.kind === "freigabe" ? ({ ...node, ...node.pendingSecond.edits } as typeof node) : node}
                     action={releaseNodeAction.bind(null, id, node.id)}
                     submitLabel={
                       mode === "zwei"

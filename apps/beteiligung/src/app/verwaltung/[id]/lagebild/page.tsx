@@ -155,7 +155,7 @@ export default async function Lagebild({ params, searchParams }: { params: Promi
             {staff.role === "initiator" && c.state === "offen" && apart.basis ? (
               <form action={pullBrake.bind(null, c.id)} className="lb-brake">
                 <label htmlFor="grund" className="small">
-                  Grund, der im Bericht stehen wird
+                  Grund, der öffentlich und im Bericht stehen wird (keine Namen von Privatpersonen)
                 </label>
                 <input id="grund" name="grund" className="input" minLength={10} maxLength={400} required placeholder="Viele gleichförmige Stimmen in kurzer Zeit von wenigen Anschlüssen." />
                 {bremse === "grund" ? <p className="error small">Bitte nennen Sie den Grund in einem Satz.</p> : null}

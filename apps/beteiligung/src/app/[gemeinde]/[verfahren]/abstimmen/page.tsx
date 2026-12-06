@@ -51,6 +51,42 @@ const TOPICS: Record<StepKey, { name: string; hint: string }> = {
   wert: { name: "Der Eingriff", hint: "Ob sich die Last lohnt und den Betroffenen zuzumuten ist." },
 };
 
+/** T1: the voluntary details after a round or at the end, once per person. */
+function Angaben({ c }: { c: { tenant: { slug: string }; slug: string; params: { stadtteile: string[] } } }) {
+  return (
+              <form action={saveAngaben.bind(null, c.tenant.slug, c.slug)} className="angaben">
+                <p className="small">
+                  <strong>Freiwillig:</strong> Damit die Stadt sieht, wer mitgemacht hat und wer fehlt. Ihre Angaben ändern nichts daran, wie Ihre
+                  Stimmen zählen.
+                </p>
+                {c.params.stadtteile.length ? (
+                  <select name="stadtteil" className="select" defaultValue="" aria-label="Stadtteil">
+                    <option value="">Stadtteil</option>
+                    {c.params.stadtteile.map((x) => (
+                      <option key={x} value={x}>
+                        {x}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                <select name="alter" className="select" defaultValue="" aria-label="Altersgruppe">
+                  <option value="">Altersgruppe</option>
+                  {ALTERSGRUPPEN.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="btn btn-quiet btn-small">
+                  Angaben speichern
+                </button>
+                <button type="submit" name="abgelehnt" value="1" className="btn btn-quiet btn-small">
+                  Lieber nicht
+                </button>
+              </form>
+  );
+}
+
 /** The round travels with every vote: where it began, and the topic, if one was chosen. */
 function RoundFields({ ab, thema }: { ab: number; thema: StepKey | null }) {
   return (
@@ -140,6 +176,12 @@ export default async function Abstimmen({
                 {next.text}
               </h1>
               <p className="card-ctx">{context(next, nextSources)}</p>
+              {c.params.leichteSprache && next.leicht ? (
+                <details className="card-more card-leicht">
+                  <summary>In Leichter Sprache</summary>
+                  <p>{next.leicht}</p>
+                </details>
+              ) : null}
               {these ? (
                 <details className="card-more">
                   <summary>Worum geht es?</summary>
@@ -231,38 +273,7 @@ export default async function Abstimmen({
               <h1 className="serif">Wie möchten Sie weitermachen?</h1>
             )}
             {hinweis ? <p className="notice small">{hinweis}</p> : null}
-            {me && !me.angaben && voted.size > 0 ? (
-              <form action={saveAngaben.bind(null, c.tenant.slug, c.slug)} className="angaben">
-                <p className="small">
-                  <strong>Freiwillig:</strong> Damit die Stadt sieht, wer mitgemacht hat und wer fehlt. Ihre Angaben ändern nichts daran, wie Ihre
-                  Stimmen zählen.
-                </p>
-                {c.params.stadtteile.length ? (
-                  <select name="stadtteil" className="select" defaultValue="" aria-label="Stadtteil">
-                    <option value="">Stadtteil</option>
-                    {c.params.stadtteile.map((x) => (
-                      <option key={x} value={x}>
-                        {x}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-                <select name="alter" className="select" defaultValue="" aria-label="Altersgruppe">
-                  <option value="">Altersgruppe</option>
-                  {ALTERSGRUPPEN.map((x) => (
-                    <option key={x} value={x}>
-                      {x}
-                    </option>
-                  ))}
-                </select>
-                <button type="submit" className="btn btn-quiet btn-small">
-                  Angaben speichern
-                </button>
-                <button type="submit" name="abgelehnt" value="1" className="btn btn-quiet btn-small">
-                  Lieber nicht
-                </button>
-              </form>
-            ) : null}
+            {me && !me.angaben && voted.size > 0 ? <Angaben c={c} /> : null}
             <div className="deck-done-links">
               <Link href={`${base}/abstimmen`} className="btn">
                 Noch {more} {more === 1 ? "Aussage" : "Aussagen"}
@@ -316,6 +327,7 @@ export default async function Abstimmen({
             <p className="pub-lead">
               Kommen neue Punkte dazu, können Sie später auch über sie abstimmen. Fehlt Ihnen etwas, schreiben Sie es dazu.
             </p>
+            {me && !me.angaben ? <Angaben c={c} /> : null}
             <div className="deck-done-links">
               {doors.kurzaussage ? (
                 <Link href={`${base}/punkt`} className="btn">

@@ -23,7 +23,7 @@ import { QUESTIONS, STEPS } from "@/lib/params";
 import { decideReport } from "@/lib/meldungen";
 import { getNode, skeletonRecommended } from "@/lib/redaktion";
 import { requireEditor } from "@/lib/session";
-import { secondStep } from "@/lib/zwei";
+import { secondStep, type SecondStep } from "@/lib/zwei";
 import { REJECT, type RejectKey } from "@/lib/vocab";
 
 /** The editor's own campaign, or back to the list: never another municipality's. */
@@ -35,6 +35,16 @@ async function ctx(id: string) {
 }
 
 type Ctx = Awaited<ReturnType<typeof ctx>>;
+
+/** Mode "zwei": one step of the two-person rule; a refused decision comes back as a message on the item. */
+async function zweiStep(x: Ctx, back: string, run: () => Promise<SecondStep>): Promise<SecondStep> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof DecisionError) redirect(`${x.base}?${back}&fehler=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+}
 
 /** One person's half of a two-person decision, in the log (the completed decision logs itself). */
 async function log(x: Ctx, action: string, nodeId: string, payload: unknown) {
@@ -96,12 +106,17 @@ export async function releaseNodeAction(id: string, nodeId: string, form: FormDa
   if (typeof edits === "string") redirect(`${base}?${back}&fehler=${encodeURIComponent(edits)}`);
   // Mode "zwei": the first person's release waits for a second, different person with the same wording.
   if (campaign.params.editorialMode === "zwei" && node.status === "draft") {
-    const s = await secondStep(nodeId, actor, "freigabe", edits);
+    const s = await zweiStep(x, back, () =>
+      secondStep(nodeId, actor, "freigabe", edits, (tx) => releaseNode(tx, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits })),
+    );
     if (s.step !== "zweite") {
       await log(x, "kern.node.release_first", nodeId, { step: s.step, edits });
       revalidatePath(`/verwaltung/${id}`, "layout");
       redirect(`${base}?${back}&zwei=${s.step === "erste" ? "erste" : s.step === "gegenvorschlag" ? "gegen" : "selbst"}`);
     }
+    await syncDerivedVotes(db, campaign.consultationId);
+    revalidatePath(`/verwaltung/${id}`, "layout");
+    redirect(base);
   }
   await decide(x, back, () => releaseNode(db, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits }));
 }
@@ -121,6 +136,9 @@ export async function releaseRecommendedSkeleton(id: string): Promise<void> {
   const nodes = await skeletonRecommended(campaign.consultationId);
   await decide(x, "", async () => {
     for (const n of nodes) {
+      // A mode switched to "zwei" meanwhile stops the one-click release at once.
+      const mode = await db.execute(sql`SELECT params->>'editorialMode' AS mode FROM campaigns WHERE id = ${campaign.id}`);
+      if ((mode.rows[0] as { mode?: string } | undefined)?.mode !== campaign.params.editorialMode) break;
       try {
         await releaseNode(db, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId: n, actor });
       } catch (e) {
@@ -142,12 +160,19 @@ export async function editNodeAction(id: string, nodeId: string, form: FormData)
   if (typeof edits === "string") redirect(`${base}?bearbeiten=${nodeId}&fehler=${encodeURIComponent(edits)}#p-${nodeId}`);
   // Mode "zwei": a change to a statement waits for a second person who agrees with the same change.
   if (campaign.params.editorialMode === "zwei" && node.status === "released") {
-    const s = await secondStep(nodeId, actor, "aenderung", edits);
+    const s = await zweiStep({ ...x, base }, `bearbeiten=${nodeId}`, () =>
+      secondStep(nodeId, actor, "aenderung", edits, (tx) =>
+        editNode(tx, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits, newVersion: campaign.state === "offen" }),
+      ),
+    );
     if (s.step !== "zweite") {
       await log(x, "kern.node.edit_first", nodeId, { step: s.step, edits });
       revalidatePath(`/verwaltung/${id}`, "layout");
       redirect(`${base}?fehler=${encodeURIComponent(s.message)}#p-${nodeId}`);
     }
+    await syncDerivedVotes(db, campaign.consultationId);
+    revalidatePath(`/verwaltung/${id}`, "layout");
+    redirect(`${base}#p-${nodeId}`);
   }
   try {
     await editNode(db, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits, newVersion: campaign.state === "offen" });
@@ -237,4 +262,18 @@ export async function decideReportAction(id: string, kind: "node" | "move", subj
   if (!err && hide) await syncDerivedVotes(x.db, x.campaign.consultationId);
   revalidatePath(`/verwaltung/${id}`, "layout");
   redirect(err ? `${x.base}?meldung=${encodeURIComponent(err)}#meldungen` : `${x.base}#meldungen`);
+}
+
+/** T3: the editors release (and may correct) a statement's version in Leichte Sprache. It must say the same. */
+export async function releaseLeichtAction(id: string, nodeId: string, form: FormData): Promise<void> {
+  const x = await ctx(id);
+  const text = field(form, "leicht").slice(0, 400);
+  if (text.length >= 5) {
+    const r = await x.db.execute(sql`
+      UPDATE map_points SET leicht = ${text}, leicht_status = 'frei'
+      WHERE id = ${nodeId} AND consultation_id = ${x.campaign.consultationId} AND status = 'released' RETURNING id`);
+    if (r.rows.length) await log(x, "kern.node.leicht", nodeId, { text });
+  }
+  revalidatePath(`/verwaltung/${id}`, "layout");
+  redirect(`/verwaltung/${id}/punkte#p-${nodeId}`);
 }

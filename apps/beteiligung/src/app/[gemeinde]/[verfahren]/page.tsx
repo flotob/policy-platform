@@ -202,6 +202,11 @@ export default async function Einstieg({
             </ol>
           </section>
         ) : null}
+        {c.params.leichteSprache ? (
+          <p className="pub-why small">
+            <a href="/leichte-sprache">Wie das hier geht, in Leichter Sprache</a>
+          </p>
+        ) : null}
         <section className="pub-why pub-rules" aria-labelledby="spielregeln">
           <h2 id="spielregeln">Spielregeln</h2>
           <p className="muted">Was für dieses Verfahren gilt. Die Auswertung wendet genau diese Regeln an.</p>

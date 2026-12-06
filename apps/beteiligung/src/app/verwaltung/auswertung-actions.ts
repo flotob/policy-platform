@@ -51,7 +51,9 @@ export async function closeParticipation(id: string): Promise<void> {
   // double click must not store two results.
   const closed = await getDb().execute(sql`UPDATE campaigns SET state = 'auswertung', updated_at = now() WHERE id = ${c.id} AND state = 'offen' RETURNING id`);
   if (!closed.rows.length) redirect(`/verwaltung/${id}/auswertung`);
-  const saved = await saveResult({ ...c, state: "auswertung" }, `user:${staff.user.id}`);
+  // Evaluated with the settings as they stood at the state change (a brake pulled meanwhile counts; Codex review).
+  const atClose = (await load(id, staff)) as typeof c;
+  const saved = await saveResult(atClose, `user:${staff.user.id}`);
   await audit(staff, "campaign.state", "campaign", c.id, { from: "offen", to: "auswertung", result: saved.id, version: saved.version, matrix: saved.result.matrixHash });
   if (saved.result.ready) await enqueue(c.tenantId, c.id, "lagernamen", null, null, { resultId: saved.id });
   refresh(id);

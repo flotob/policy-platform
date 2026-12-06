@@ -53,7 +53,7 @@ interface MoveView {
   state: string;
   stance: number;
   match: { pSame?: number; pOpposite?: number; node?: string | null } | null;
-  decision: { action?: string; reason?: string; einspruch?: boolean; etikett?: boolean } | null;
+  decision: { action?: string; reason?: string; einspruch?: boolean; etikett?: boolean; etikett_offen?: boolean } | null;
   decidedBy: string | null;
   /** Held back because the statement speaks to the machine (kern/anweisung.ts). */
   heldBack: boolean;
@@ -131,6 +131,9 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
   } else if ((m.state === "vorgelegt" || !n || n.status !== "released") && after.state !== "offen") {
     head = "Kam vor Schluss nicht mehr zur Abstimmung";
     body = `Die Beteiligung wurde geschlossen, bevor die Redaktion über ${short ? "Ihren Punkt" : "dieses Argument"} entschieden hatte.`;
+  } else if (m.state === "verknuepft" && m.decision?.etikett_offen && n) {
+    head = "Ihr Einspruch zum Etikett liegt bei der Redaktion";
+    body = `Ihr Beitrag gehört weiter zu Punkt ${n.ord}, Ihre Stimme zählt dort. Die Redaktion prüft, ob der Punkt richtig als Tatsache oder Wertung eingeordnet ist.`;
   } else if (m.state === "vorgelegt" && m.heldBack) {
     head = "Zur Prüfung zurückgestellt";
     body = "Ihr Text enthält vielleicht eine Anweisung an die Maschine statt eines Arguments. Ein Mensch aus der Redaktion liest ihn und entscheidet, was daraus wird.";
@@ -244,7 +247,7 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
           </tbody>
         </table>
       </details>
-      {m.state === "verknuepft" && after.state === "offen" ? (
+      {m.state === "verknuepft" && after.state === "offen" && !m.decision?.etikett_offen ? (
         <div className="fate-objections">
           <form action={objectToAssignment.bind(null, base.split("/")[1]!, base.split("/")[2]!, token, m.id, "punkt")}>
             <button type="submit" className="btn btn-quiet btn-small">

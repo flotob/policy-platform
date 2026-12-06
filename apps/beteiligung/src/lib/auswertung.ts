@@ -196,7 +196,7 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
       confirmed: p.confirmed === true,
     })),
     notbremse: c.params.notbremse ?? null,
-    angaben: angabenOf(c, participants, votes),
+    angaben: angabenOf(c, participants, c.params.notbremse ? votes.filter((v) => basis.has(v.participant_id as string)) : votes),
     context: {
       steps: STEPS.map((s) => ({ key: s.key, label: s.label, these: c.steps[s.key] ?? "" })),
       questions: QUESTIONS.map((q) => ({ key: q.key, label: q.label, steps: q.steps })),
