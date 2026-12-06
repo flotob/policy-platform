@@ -68,8 +68,10 @@ export async function statementsUnderVote(c: Campaign): Promise<Statement[]> {
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = 1)::int AS agree,
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = -1)::int AS disagree,
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = 0)::int AS pass,
+      -- One source counts once, however often it is cited (B2); a passage without a source entry counts alone.
       (SELECT jsonb_object_agg(beleg, n) FROM (
-         SELECT m.beleg, count(*)::int AS n FROM moves m
+         SELECT m.beleg, count(DISTINCT CASE WHEN b.id IS NULL OR b.status = 'verworfen' THEN m.id ELSE COALESCE(b.merged_into, b.id) END)::int AS n
+         FROM moves m LEFT JOIN belege b ON b.id = m.beleg_id
          WHERE m.map_point_id = p.id AND m.state = 'verknuepft' AND m.beleg IN ('vergleichsfall', 'studie', 'messdaten') GROUP BY m.beleg) e) AS evidence
     FROM map_points p
     WHERE p.consultation_id = ${c.consultationId} AND p.rolle IS NOT NULL AND p.status = 'released'

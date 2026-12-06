@@ -62,12 +62,17 @@ const isPrivate = (m: Row) => !m.author_org || m.author_type === "privat";
 const dateDe = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "");
 
 async function loadInput(c: Campaign): Promise<EvaluateInput> {
-  const [nodes, moves, votes, participants, sat, counts, senders] = await Promise.all([
+  const [nodes, moves, votes, participants, sat, counts, senders, belege] = await Promise.all([
     rows(sql`
       SELECT id, ord, text, typ, rolle, schritt, frage, richtung, version FROM map_points
       WHERE consultation_id = ${c.consultationId} AND rolle IS NOT NULL AND status = 'released'`),
     rows(sql`
       SELECT m.id, m.map_point_id, m.stance, m.richtung, m.schritt, m.frage, m.beleg, m.aussage, m.quote, m.span_start, m.span_end, m.flags, m.decided_by,
+             -- The source it cites (B2): a merged entry stands for the one it was folded into; a discarded one is none.
+             (WITH RECURSIVE root(id, next, status) AS (
+                SELECT b.id, b.merged_into, b.status FROM belege b WHERE b.id = m.beleg_id
+                UNION ALL SELECT b.id, b.merged_into, b.status FROM belege b JOIN root r ON b.id = r.next)
+              SELECT id FROM root WHERE next IS NULL AND status <> 'verworfen') AS beleg_root,
              s.participant_id, s.door, s.author_org, s.author_type, s.text AS source_text, COALESCE(s.submitted_at, s.created_at) AS at, f.filename
       FROM moves m JOIN map_points p ON p.id = m.map_point_id AND p.status = 'released'
       JOIN submissions s ON s.id = m.submission_id LEFT JOIN campaign_files f ON f.submission_id = s.id
@@ -87,6 +92,9 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
              (SELECT count(DISTINCT participant_id) FROM campaign_files
                WHERE campaign_id = ${c.id} AND participant_id IS NOT NULL AND uploaded_by IS NULL)::int AS uploads`),
     townSenders(c.id),
+    rows(sql`
+      SELECT id, art, titel, herausgeber, jahr, link, status FROM belege
+      WHERE consultation_id = ${c.consultationId} AND merged_into IS NULL AND status <> 'verworfen'`),
   ]);
 
   const source = (m: Row): SourceIn => {
@@ -130,8 +138,18 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
         // A quote the editors hid after a report counts like personal data: the vote stays, the words go.
         personal: ((m.flags as string[] | null) ?? []).some((f) => f === "personal_data" || f === "versteckt"),
         decidedBy: (m.decided_by as string | null) ?? null,
+        belegId: (m.beleg_root as string | null) ?? null,
       }),
     ),
+    belege: belege.map((b) => ({
+      id: b.id as string,
+      art: b.art as BelegKey,
+      titel: b.titel as string,
+      herausgeber: (b.herausgeber as string | null) ?? null,
+      jahr: b.jahr == null ? null : Number(b.jahr),
+      link: (b.link as string | null) ?? null,
+      confirmed: b.status === "bestaetigt",
+    })),
     votes: votes.map((v) => ({
       participant: v.participant_id as string,
       node: v.map_point_id as string,

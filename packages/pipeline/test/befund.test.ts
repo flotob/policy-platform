@@ -146,6 +146,29 @@ describe("evaluate", () => {
   const r = evaluate(input);
   const by = (id: string) => r.statements.find((s) => s.id === id)!;
 
+  describe("the evidence register (B2)", () => {
+    const m4 = input.moves.find((m) => m.id === "m4")!;
+    const netz = { id: "b1", art: "messdaten" as const, titel: "Netzdaten der Stadtwerke", herausgeber: "Stadtwerke", jahr: 2025, link: null, confirmed: true };
+    const cites = evaluate({
+      ...input,
+      belege: [netz],
+      moves: [
+        ...input.moves.map((m) => (m.id === "m4" ? { ...m, belegId: "b1" } : m)),
+        { ...m4, id: "m4b", belegId: "b1", participant: "p2" },
+        { ...m4, id: "m4c", belegId: null, participant: "p3" },
+      ],
+    });
+    const fact = cites.statements.find((s) => s.id === "fact")!;
+    it("counts one source once, however often it is cited, and passages without an entry each", () => {
+      expect(fact.evidence.dafuer.messdaten).toBe(2);
+      expect(fact.sources).toEqual([{ ...netz, seite: "dafuer", nennungen: 2 }]);
+    });
+    it("leaves results without a register as they were", () => {
+      expect(by("fact").sources).toBeUndefined();
+      expect(by("fact").evidence.dafuer.messdaten).toBe(1);
+    });
+  });
+
   describe("gaps follow the arguments", () => {
     // The town's premises carry their question (as the skeleton writes them).
     const withQuestions = evaluate({

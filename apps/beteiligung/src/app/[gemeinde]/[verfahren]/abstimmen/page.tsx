@@ -4,6 +4,7 @@ import { readNotice } from "@/lib/notice";
 
 import { PublicFrame } from "@/components/PublicFrame";
 import { lastVotedTyp, myVotes, nextFor, poolFor, ROUND, statementsUnderVote, themaOf, type Statement } from "@/lib/abstimmung";
+import { sourcesOf } from "@/lib/belege";
 import { myContributions } from "@/lib/beitraege";
 import { getPublicCampaign } from "@/lib/campaigns";
 import { QUESTIONS, STEPS, type StepKey } from "@/lib/params";
@@ -23,7 +24,7 @@ const TYP_LABEL = { T: "Tatsachenfrage", W: "Wertungsfrage", verfahren: "Ausgest
 const EVIDENCE = { messdaten: ["Beleg mit Messdaten", "Belege mit Messdaten"], studie: ["Studie", "Studien"], vergleichsfall: ["Vergleichsfall", "Vergleichsfälle"] } as const;
 
 /** One line under the statement: which question of the justification it answers, and what evidence stands behind it. */
-function context(s: Statement): string {
+function context(s: Statement, sources: { titel: string; herausgeber: string | null; jahr: number | null }[] = []): string {
   if (s.rolle === "schluss") return "Die Maßnahme selbst";
   const parts: string[] = [];
   const q = QUESTIONS.find((x) => x.key === s.frage);
@@ -33,6 +34,11 @@ function context(s: Statement): string {
   for (const k of ["messdaten", "studie", "vergleichsfall"] as const) {
     const n = s.evidence[k];
     if (n) parts.push(`${n} ${EVIDENCE[k][n === 1 ? 0 : 1]}`);
+  }
+  // Confirmed sources by name (B2), at most two on the card.
+  if (sources.length) {
+    const named = sources.slice(0, 2).map((x) => `„${x.titel}“${x.herausgeber || x.jahr ? ` (${[x.herausgeber, x.jahr].filter(Boolean).join(" ")})` : ""}`);
+    parts.push(`Beleg: ${named.join(", ")}${sources.length > 2 ? ` und ${sources.length - 2} weitere` : ""}`);
   }
   return parts.join(" · ");
 }
@@ -94,6 +100,7 @@ export default async function Abstimmen({
   const roundOver = done >= ROUND;
   const choosing = roundOver || q.wahl === "1";
   const next = choosing ? null : nextFor(statements, voted, me?.id ?? "neu", me ? await lastVotedTyp(me.id) : null, thema);
+  const nextSources = next ? ((await sourcesOf([next.id])).get(next.id) ?? []) : [];
   const size = Math.min(ROUND, done + poolOpen);
   const position = done + 1;
   const doors = c.params.doors;
@@ -132,7 +139,7 @@ export default async function Abstimmen({
               <h1 id="aussage" className="card-text">
                 {next.text}
               </h1>
-              <p className="card-ctx">{context(next)}</p>
+              <p className="card-ctx">{context(next, nextSources)}</p>
               {these ? (
                 <details className="card-more">
                   <summary>Worum geht es?</summary>

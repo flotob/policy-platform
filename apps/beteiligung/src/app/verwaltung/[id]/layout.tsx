@@ -6,6 +6,7 @@ import { CampaignTabs } from "@/components/CampaignTabs";
 import { MachineStatus } from "@/components/MachineStatus";
 import { getCampaign } from "@/lib/campaigns";
 import { STATES } from "@/lib/params";
+import { openBelege } from "@/lib/belege";
 import { countOpenReports } from "@/lib/meldungen";
 import { countQueue, listJobs } from "@/lib/redaktion";
 import { requireStaff } from "@/lib/session";
@@ -15,7 +16,12 @@ export default async function CampaignLayout({ children, params }: { children: R
   const staff = await requireStaff();
   const campaign = await getCampaign(staff.tenant.id, (await params).id);
   if (!campaign) notFound();
-  const [jobs, open, reports] = await Promise.all([listJobs(campaign.id), countQueue(campaign.consultationId), countOpenReports(campaign.id)]);
+  const [jobs, open, reports, sources] = await Promise.all([
+    listJobs(campaign.id),
+    countQueue(campaign.consultationId),
+    countOpenReports(campaign.id),
+    openBelege(campaign.consultationId),
+  ]);
   const queue = open + reports;
   const showWork = campaign.state !== "entwurf" || jobs.length > 0;
 
@@ -33,7 +39,7 @@ export default async function CampaignLayout({ children, params }: { children: R
           <span className="muted small">{STATES[campaign.state].text}</span>
         </div>
       </div>
-      <CampaignTabs id={campaign.id} queue={queue} showWork={showWork} live={!["entwurf", "vorbereitung"].includes(campaign.state)}
+      <CampaignTabs id={campaign.id} queue={queue} sources={sources} showWork={showWork} live={!["entwurf", "vorbereitung"].includes(campaign.state)}
         closed={["auswertung", "bericht", "veroeffentlicht"].includes(campaign.state)}
         published={campaign.state === "veroeffentlicht"}
       />

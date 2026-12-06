@@ -44,6 +44,8 @@ import {
   type StepKey,
 } from "./prompts.ts";
 import { checkInstruction, INSTRUCTION_FLAG, KERN_INSTRUCTION_FAMILY, type InstructionCheck } from "./anweisung.ts";
+import { PROOF } from "./befund.ts";
+import { textSimilarity } from "../jev-match.ts";
 import { expectedTyp, OWN_QUESTION, upgradePair } from "./modell.ts";
 import { KERN_REVIEW_FAMILY, reviewNode, type NodeReview } from "./review.ts";
 import { KERN_SHORT_FAMILY, shortMovesJsonSchema, shortMovesOutput, shortPrompt } from "./short.ts";
@@ -456,6 +458,7 @@ async function processMove(
               ${fields.frage}, ${fields.richtung}, ${fields.einwand}, ${fields.beleg}, ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(flags)}::jsonb)),
               ${match ? JSON.stringify(match) : null}, ${r}, ${sample}, ${state}, ${nodeId}, ${stance},
               ${decidedBy}, ${decidedBy ? new Date().toISOString() : null}, ${decidedBy ? JSON.stringify({ action: "auto" }) : null})`);
+    await linkBeleg(tx, c, moveId, fields);
   });
   result.moves++;
   if (newNode) {
@@ -470,6 +473,36 @@ async function processMove(
         WHERE id = ${newNode}`);
     }
   }
+}
+
+/** Two names this alike are one source; below, a new entry ("im Zweifel neu": the editors merge, they never have to split). */
+export const SAME_SOURCE = 0.75;
+
+/**
+ * B2: the source behind a piece of evidence (a study, own figures, a comparable case) is an entry of its own.
+ * A source cited again — a name this alike, the same year if both give one — is the same entry; the passage
+ * becomes one more citation of it. New entries are proposals; the editors confirm, merge or discard them.
+ */
+async function linkBeleg(tx: Pick<Db, "execute">, c: KernCampaign, moveId: string, f: MoveOutput): Promise<void> {
+  const q = f.quelle;
+  if (!q || !(PROOF as readonly string[]).includes(f.beleg)) return;
+  // One reader at a time per procedure: two statements citing the same new study must not open two entries.
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`belege:${c.consultationId}`}, 0))`);
+  const known = await tx.execute(sql`
+    SELECT id, titel, herausgeber, jahr FROM belege
+    WHERE consultation_id = ${c.consultationId} AND status <> 'verworfen' AND merged_into IS NULL ORDER BY created_at`);
+  const name = (x: { titel: string; herausgeber: string | null }) => [x.titel, x.herausgeber].filter(Boolean).join(" ");
+  const same = (known.rows as Row[]).find(
+    (b) => (b.jahr == null || q.jahr == null || Number(b.jahr) === q.jahr) && textSimilarity(name(b as { titel: string; herausgeber: string | null }), name(q)) >= SAME_SOURCE,
+  );
+  let id = (same?.id as string | undefined) ?? null;
+  if (!id) {
+    const r = await tx.execute(sql`
+      INSERT INTO belege (tenant_id, consultation_id, art, titel, herausgeber, jahr, link, created_by)
+      VALUES (${c.tenantId}, ${c.consultationId}, ${f.beleg}, ${q.titel}, ${q.herausgeber}, ${q.jahr}, ${q.link}, 'ki') RETURNING id`);
+    id = (r.rows[0] as Row).id as string;
+  }
+  await tx.execute(sql`UPDATE moves SET beleg_id = ${id} WHERE id = ${moveId}`);
 }
 
 /**
@@ -491,6 +524,8 @@ async function resumedReading(
     const raw = ((row.output as { zuege?: Record<string, unknown>[] } | null)?.zuege ?? []).map((z) => ({
       ...z,
       ...upgradePair((z.schritt as string | null) ?? null, (z.frage as string | null) ?? null),
+      // Readings from before the evidence register name no source.
+      quelle: z.quelle ?? null,
     }));
     const zuege = parse(raw);
     if (zuege && done.every((m) => zuege[m.ord - index * 1000]?.kern === m.kern)) return zuege;
@@ -706,6 +741,10 @@ export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{
     out.confirmed++;
     if (random() < c.params.sampleRate) await db.execute(sql`UPDATE moves SET sample = true WHERE id = ${m.id as string}`);
   }
+  // The sources the machine read out of the passages (B2) are its own to confirm in this mode.
+  await db.execute(sql`
+    UPDATE belege SET status = 'bestaetigt', decided_by = ${actor}, decided_at = now()
+    WHERE consultation_id = ${c.consultationId} AND status = 'vorschlag' AND merged_into IS NULL`);
   deps.log(`machine decided: ${JSON.stringify(out)}`);
   return out;
 }

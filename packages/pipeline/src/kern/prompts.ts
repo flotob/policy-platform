@@ -97,6 +97,16 @@ export const moveOutput = z
     richtung: z.enum(["stuetzt", "greift_an"]),
     einwand: z.string().max(240).nullable(),
     beleg: z.enum(BELEG_KEYS),
+    // The source behind a "studie", "messdaten" or "vergleichsfall", as far as the text names it (B2).
+    quelle: z
+      .object({
+        titel: z.string().min(3).max(200),
+        herausgeber: z.string().max(160).nullable(),
+        jahr: z.number().int().min(1900).max(2100).nullable(),
+        link: z.string().max(400).nullable(),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export const movesOutput = z.object({ zuege: z.array(moveOutput).max(30) }).strict();
@@ -135,7 +145,8 @@ Regeln:
    - „zielkonflikt“: die Maßnahme verletzt nebenbei einen anderen Wert oder belastet bestimmte Gruppen (Kosten, Mieten, Wartung): als Tatsache („Die Mehrkosten liegen bei 3 Prozent“) mit schritt „wirkung“, als Wertung („Das ist für Familien nicht zumutbar“) mit schritt „wert“.
    - „wertkonflikt“: der Wert hinter dem Ziel wiegt nicht schwer genug für das, was er kostet, immer mit schritt „wert“.
 9. einwand: bei einem Angriff der Einwand in einem kurzen Satz, so wie er erhoben wird („Das Handwerk schafft die Menge nicht.“); bei einer Stütze null.
-10. beleg: was der Verfasser für die Behauptung anführt: „keine“ (nichts, etwa bei Wertungen), „behauptung“ (eine Tatsache ohne Quelle), „vergleichsfall“ (eine andere Stadt, ein Präzedenzfall), „studie“ (eine benannte Studie oder ein Gutachten), „messdaten“ (eigene Zahlen oder Messungen mit Herkunft).`;
+10. beleg: was der Verfasser für die Behauptung anführt: „keine“ (nichts, etwa bei Wertungen), „behauptung“ (eine Tatsache ohne Quelle), „vergleichsfall“ (eine andere Stadt, ein Präzedenzfall), „studie“ (eine benannte Studie oder ein Gutachten), „messdaten“ (eigene Zahlen oder Messungen mit Herkunft).
+11. quelle: nur bei beleg „studie“, „messdaten“ oder „vergleichsfall“, sonst null. Was der Text über die Quelle sagt: titel = die Bezeichnung, wie sie im Text steht, kurz („Bedarfsanalyse des Planungsbüros Wasserwerk“, „Solarpflicht in Baden-Württemberg“, „eigene Messungen der Stadtwerke“); herausgeber, jahr und link nur, wenn sie im Text stehen, sonst null. Nichts ergänzen, nichts erfinden.`;
 }
 
 export function movesPrompt(sender: { name: string | null; type: string | null }, window: { text: string; index: number; count: number }): string {

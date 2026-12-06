@@ -57,6 +57,8 @@ interface MoveView {
   decidedBy: string | null;
   /** Held back because the statement speaks to the machine (kern/anweisung.ts). */
   heldBack: boolean;
+  /** The source it cites, once the editors confirmed it (B2). */
+  source: string | null;
   node: null | {
     id: string;
     ord: number;
@@ -144,6 +146,10 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
   } else {
     head = `Ihr Punkt gehört zu Punkt ${n.ord}`;
     body = "Diese Aussage stand schon zur Abstimmung. Ihre Stimme zählt dort, Ihr Satz gehört zu ihren Belegen.";
+  }
+  // B4 (Stephan's "Der Netzbetreiber sieht, dass seine Messdaten als Beleg an Punkt 7 hängen").
+  if (m.source && n && n.status === "released" && m.state === "verknuepft") {
+    body = `${body ?? ""} Ihre Quelle „${m.source}“ hängt als Beleg ${m.stance === -1 ? "gegen" : "für"} Punkt ${n.ord}.`.trim();
   }
 
   const byAuthor = m.decision?.action === "vom_verfasser_bestaetigt";
@@ -281,7 +287,10 @@ export default async function Laufzettel({
         p.released_at AS n_released_at, p.released_by AS n_released_by,
         -- The point was opened from this very contribution (its first proposal is this move's sentence).
         (m.route IN ('neu', 'praezisierung') AND p.proposal->>'text' = m.aussage) AS n_own,
-        (SELECT ord FROM map_points x WHERE x.id = (m.match->>'node')::uuid) AS match_ord
+        (SELECT ord FROM map_points x WHERE x.id = (m.match->>'node')::uuid) AS match_ord,
+        -- The source it cites, named only once confirmed; a merged entry under the name it was folded into (B2).
+        (SELECT COALESCE(t.titel, b.titel) FROM belege b LEFT JOIN belege t ON t.id = b.merged_into
+          WHERE b.id = m.beleg_id AND COALESCE(t.status, b.status) = 'bestaetigt') AS b_titel
       FROM moves m LEFT JOIN map_points p ON p.id = m.map_point_id
       WHERE m.submission_id = ${s.id as string} ORDER BY m.ord`)
   ).rows as Row[];
@@ -312,6 +321,7 @@ export default async function Laufzettel({
     decision: (m.decision as MoveView["decision"]) ?? null,
     decidedBy: (m.decided_by as string | null) ?? null,
     heldBack: ((m.flags as string[] | null) ?? []).includes("anweisung"),
+    source: (m.b_titel as string | null) ?? null,
     matchOrd: m.match_ord == null ? null : (nrOf.get((m.match as { node?: string } | null)?.node ?? "") ?? Number(m.match_ord)),
     own: m.n_own === true,
     node: m.n_ord == null

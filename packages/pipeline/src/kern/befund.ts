@@ -88,6 +88,20 @@ export interface MoveIn {
   personal?: boolean;
   /** Who attached it: the author at door 2 ("teilnehmer"), the rule ("regel"), the machine ("ki…"), the editors (anyone else). */
   decidedBy?: string | null;
+  /** The source it cites, an entry of the evidence register (B2); absent when the passage names none. */
+  belegId?: string | null;
+}
+
+/** An entry of the evidence register (B2): one source, however often it is cited. */
+export interface BelegIn {
+  id: string;
+  art: BelegKey;
+  titel: string;
+  herausgeber: string | null;
+  jahr: number | null;
+  link: string | null;
+  /** Confirmed by the editors (or the machine in machine mode): only then is it named in public. */
+  confirmed: boolean;
 }
 
 export interface VoteIn {
@@ -117,6 +131,8 @@ export interface EvaluateInput {
   votes: VoteIn[];
   participants: ParticipantIn[];
   context: Context;
+  /** The evidence register's entries the moves cite (B2); older callers pass none. */
+  belege?: BelegIn[];
   params: { bridgeThreshold: number; minParticipants: number };
   /** Z10/W8, computed from the order of inputs (passed through). */
   saturation: Saturation;
@@ -210,10 +226,26 @@ export interface StatementOut {
   /** Agreeing contributions by what they want for the measure — both > 0 is the Scheinkonsens signal. */
   readings: { stuetzt: number; greift_an: number };
   evidence: { dafuer: Partial<Record<BelegKey, number>>; dagegen: Partial<Record<BelegKey, number>> };
+  /** The sources behind the evidence, one each, with how often they were cited (B2). Absent in older results. */
+  sources?: SourceOut[];
   entries: Entry[];
   quotes: Quote[];
   /** Only on bridges (category bruecke). Older stored results have none. */
   check?: BridgeCheck;
+}
+
+export interface SourceOut {
+  id: string;
+  art: BelegKey;
+  titel: string;
+  herausgeber: string | null;
+  jahr: number | null;
+  link: string | null;
+  confirmed: boolean;
+  /** For the statement or against it. */
+  seite: "dafuer" | "dagegen";
+  /** How many passages cite it on that side. */
+  nennungen: number;
 }
 
 export interface StepOut {
@@ -433,7 +465,7 @@ export function matrixHash(votes: VoteIn[], nodes: NodeIn[]): string {
 
 export function graphHash(nodes: NodeIn[], moves: MoveIn[]): string {
   const n = [...nodes].sort((a, b) => a.id.localeCompare(b.id)).map((x) => [x.id, x.version, x.text, x.typ, x.rolle, x.schritt, x.frage, x.richtung]);
-  const m = [...moves].sort((a, b) => a.id.localeCompare(b.id)).map((x) => [x.id, x.node, x.stance, x.richtung, x.schritt, x.frage, x.beleg]);
+  const m = [...moves].sort((a, b) => a.id.localeCompare(b.id)).map((x) => [x.id, x.node, x.stance, x.richtung, x.schritt, x.frage, x.beleg, x.belegId ?? null]);
   return sha(JSON.stringify({ n, m }));
 }
 
@@ -454,6 +486,7 @@ export function evaluate(input: EvaluateInput): Ergebnis {
   // sit on the step, otherwise the node's own (a pair outside the question table would fall out of the gaps).
   const fits = (q: string | null, step: StepKey) => !!q && input.context.questions.some((x) => x.key === q && x.steps.includes(step));
   const contraQuestion = (m: MoveIn, n: NodeIn) => (n.schritt && fits(m.frage, n.schritt) ? m.frage : n.frage);
+  const belegById = new Map((input.belege ?? []).map((b) => [b.id, b]));
   const t = input.params.bridgeThreshold;
   // Display order: the measure first, then step by step, the town's premises before the contributions.
   const rank = (n: NodeIn) => [n.rolle === "schluss" ? 0 : 1, n.schritt ? STEP_ORDER.indexOf(n.schritt) : 9, ROLE_ORDER[n.rolle], n.ord];
@@ -559,10 +592,24 @@ export function evaluate(input: EvaluateInput): Ergebnis {
       stuetzt: agreeing.filter((m) => m.richtung === "stuetzt").length,
       greift_an: agreeing.filter((m) => m.richtung === "greift_an").length,
     };
+    // W7 by class, and one source counts once however often it is cited (B2, "Beweiskraft statt Kopfzahl");
+    // evidence without a register entry counts per passage, as before.
     const evidence: StatementOut["evidence"] = { dafuer: {}, dagegen: {} };
+    const cited = new Map<string, SourceOut>();
     for (const m of ms) {
-      const side = m.stance === 1 ? evidence.dafuer : evidence.dagegen;
+      const seite = m.stance === 1 ? "dafuer" : "dagegen";
+      const side = evidence[seite];
       const b = m.beleg ?? "keine";
+      const entry = m.belegId && PROOF.includes(b) ? belegById.get(m.belegId) : undefined;
+      if (entry) {
+        const key = `${seite}|${entry.id}`;
+        const had = cited.get(key);
+        if (had) {
+          had.nennungen++;
+          continue;
+        }
+        cited.set(key, { id: entry.id, art: entry.art, titel: entry.titel, herausgeber: entry.herausgeber, jahr: entry.jahr, link: entry.link, confirmed: entry.confirmed, seite, nennungen: 1 });
+      }
       side[b] = (side[b] ?? 0) + 1;
     }
     const proven = ms.some((m) => m.beleg && PROOF.includes(m.beleg));
@@ -649,6 +696,7 @@ export function evaluate(input: EvaluateInput): Ergebnis {
       gap: known.length >= 2 ? Math.max(...known) - Math.min(...known) : 0,
       readings,
       evidence,
+      ...(input.belege ? { sources: [...cited.values()] } : {}),
       entries,
       quotes,
       ...(category === "bruecke"

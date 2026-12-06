@@ -141,21 +141,37 @@ function mediationText(s: StatementOut, m: { side: "dafuer" | "dagegen"; camps: 
   const pro = m.side === "dafuer";
   const other = pro ? s.evidence.dagegen : s.evidence.dafuer;
   const asserted = Object.values(other).some((n) => (n ?? 0) > 0);
-  const proof = `${pro ? "Für" : "Gegen"} die Aussage gibt es Belege, ${pro ? "dagegen" : "dafür"} ${asserted ? "nur Behauptungen ohne Beleg" : "keine"}.`;
+  // The confirmed sources by name (B2), at most three.
+  const named = (s.sources ?? []).filter((x) => x.confirmed && x.seite === m.side).map(sourceName);
+  const which = named.length ? ` (${named.slice(0, 3).join("; ")}${named.length > 3 ? " und weitere" : ""})` : "";
+  const proof = `${pro ? "Für" : "Gegen"} die Aussage gibt es Belege${which}, ${pro ? "dagegen" : "dafür"} ${asserted ? "nur Behauptungen ohne Beleg" : "keine"}.`;
   const all = m.camps.length === s.camps.length;
   const where = all ? "Angekommen ist das in keinem Lager." : `${cap(andList(m.camps.map((g) => `im ${campLabel(names, g)}`)))} ist das nicht angekommen.`;
   const whom = all ? (s.camps.length === 2 ? "beiden Lagern" : "allen Lagern") : andList(m.camps.map((g) => `dem ${campLabel(names, g)}`));
   return `${proof} ${where} Ein Gutachten braucht es nicht, sondern Vermittlung: Jemand muss ${whom} die Belege erklären.`;
 }
 
+/** A source as people read it: „Titel“, Herausgeber Jahr, and how often it was cited when more than once. */
+export function sourceName(x: { titel: string; herausgeber: string | null; jahr: number | null; nennungen?: number }): string {
+  const by = [x.herausgeber, x.jahr].filter(Boolean).join(" ");
+  const n = x.nennungen ?? 1;
+  return `„${x.titel}“${by ? `, ${by}` : ""}${n > 1 ? `, ${n === 2 ? "zweimal" : `${n}-mal`} angeführt` : ""}`;
+}
+
 /** W7: "1 × eigene Zahlen, 2 × behauptet" — evidence by class, the strong classes first. */
 export function evidenceText(s: StatementOut): string | null {
-  const side = (e: Partial<Record<BelegKey, number>>) =>
+  // Confirmed sources are named (B2): „Netzdaten der Stadtwerke“, Stadtwerke 2025, zweimal angeführt.
+  const named = (seite: "dafuer" | "dagegen", b: BelegKey) =>
+    (s.sources ?? []).filter((x) => x.confirmed && x.seite === seite && x.art === b).map(sourceName);
+  const side = (e: Partial<Record<BelegKey, number>>, seite: "dafuer" | "dagegen") =>
     BELEG_ORDER.filter((b) => e[b])
-      .map((b) => `${e[b]} × ${BELEG_WORDS[b]}`)
+      .map((b) => {
+        const names = named(seite, b);
+        return `${e[b]} × ${BELEG_WORDS[b]}${names.length ? ` (${names.join("; ")})` : ""}`;
+      })
       .join(", ");
-  const d = side(s.evidence.dafuer);
-  const g = side(s.evidence.dagegen);
+  const d = side(s.evidence.dafuer, "dafuer");
+  const g = side(s.evidence.dagegen, "dagegen");
   if (!d && !g) return null;
   return [d ? `Dafür: ${d}.` : "", g ? `Dagegen: ${g}.` : ""].filter(Boolean).join(" ");
 }
