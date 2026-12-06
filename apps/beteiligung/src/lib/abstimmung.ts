@@ -29,7 +29,7 @@ export interface Statement {
   id: string;
   ord: number;
   rolle: "schluss" | "praemisse" | "beitrag";
-  typ: "T" | "W" | "verfahren";
+  typ: "T" | "W" | "G" | "verfahren";
   text: string;
   schritt: string | null;
   frage: string | null;

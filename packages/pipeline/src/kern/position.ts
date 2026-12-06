@@ -7,6 +7,13 @@ import { isSignificant, onePropTest } from "@policy/math";
 
 import type { CampCount, Diagnosis, Profile, StatementOut } from "./befund.ts";
 
+/**
+ * R3: a mixed statement ("G", fact and value in one, where splitting failed) goes to both zones — evidence
+ * can settle its fact part, the council decides its value part. Every rule asks these two questions.
+ */
+export const isFact = (typ: string) => typ === "T" || typ === "G";
+export const isValue = (typ: string) => typ === "W" || typ === "G";
+
 /** Fewer votes than this in a camp are not the camp's position (a statistical floor, not a policy threshold). */
 export const MIN_CAMP_VOTES = 3;
 
@@ -56,8 +63,8 @@ export function diagnoseCamps(statements: StatementOut[], gs: number[], t: numbe
     schlussNodes = [root.nr, ...dividingPremises];
   }
   const others = statements.filter((s) => s.rolle !== "schluss");
-  const facts = others.filter((s) => s.typ === "T" && pp(s) === "trennt").map((s) => s.nr);
-  const values = others.filter((s) => s.typ === "W" && pp(s) === "trennt").map((s) => s.nr);
+  const facts = others.filter((s) => isFact(s.typ) && pp(s) === "trennt").map((s) => s.nr);
+  const values = others.filter((s) => isValue(s.typ) && pp(s) === "trennt").map((s) => s.nr);
   const art: Diagnosis["art"] = values.length && !facts.length ? "wertkonflikt" : facts.length && !values.length ? "scheinfaktenstreit" : facts.length ? "gemischt" : "einig";
-  return { camps: gs, schluss, schlussNodes, art, artNodes: art === "wertkonflikt" ? values : art === "scheinfaktenstreit" ? facts : [...values, ...facts] };
+  return { camps: gs, schluss, schlussNodes, art, artNodes: art === "wertkonflikt" ? values : art === "scheinfaktenstreit" ? facts : [...new Set([...values, ...facts])] };
 }

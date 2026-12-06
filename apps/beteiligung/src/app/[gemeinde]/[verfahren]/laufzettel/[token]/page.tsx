@@ -27,8 +27,8 @@ export const metadata = { title: "Laufzettel" };
 
 type Row = Record<string, unknown>;
 const date = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short" });
-const TYP = { T: "Tatsache", W: "Wertung", verfahren: "Ausgestaltung" } as Record<string, string>;
-const TYP_LONG = { T: "Tatsachenfrage · lässt sich klären", W: "Wertungsfrage · entscheidet die Politik", verfahren: "Ausgestaltung · eine Frage der Gestaltung" } as Record<
+const TYP = { T: "Tatsache", W: "Wertung", G: "Gemischt", verfahren: "Ausgestaltung" } as Record<string, string>;
+const TYP_LONG = { T: "Tatsachenfrage · lässt sich klären", W: "Wertungsfrage · entscheidet die Politik", G: "Tatsache und Wertung · beides zugleich", verfahren: "Ausgestaltung · eine Frage der Gestaltung" } as Record<
   string,
   string
 >;
@@ -254,7 +254,7 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
           {n && n.typ !== "verfahren" ? (
             <form action={objectToAssignment.bind(null, base.split("/")[1]!, base.split("/")[2]!, token, m.id, "etikett")}>
               <button type="submit" className="btn btn-quiet btn-small" title={`Der Punkt ist als ${n.typ === "W" ? "Wertung" : "Tatsache"} eingeordnet.`}>
-                {n.typ === "W" ? "Das ist keine Wertung, sondern eine Tatsache" : "Das ist keine Tatsache, sondern eine Wertung"}
+                {n.typ === "W" ? "Das ist keine Wertung, sondern eine Tatsache" : n.typ === "G" ? "Tatsache oder Wertung ist falsch eingeordnet" : "Das ist keine Tatsache, sondern eine Wertung"}
               </button>
             </form>
           ) : null}

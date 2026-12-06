@@ -26,7 +26,7 @@ import {
   type VoteRecord,
 } from "@policy/math";
 
-import { carries, diagnoseCamps, diagnosePair, MIN_CAMP_VOTES, profileOf, rejects } from "./position.ts";
+import { carries, diagnoseCamps, diagnosePair, isFact, isValue, MIN_CAMP_VOTES, profileOf, rejects } from "./position.ts";
 import type { Richtung, StepKey, Typ } from "./prompts.ts";
 
 export type Rolle = "schluss" | "praemisse" | "beitrag";
@@ -416,8 +416,9 @@ export function lotCheck(lot: CampCount[], t: number, profile: Profile): NonNull
 export function categoryOf(profile: Profile, typ: Typ, readings: { stuetzt: number; greift_an: number }, proven: boolean): Category {
   if (profile === "getragen") return readings.stuetzt > 0 && readings.greift_an > 0 ? "warnung" : "bruecke";
   if (profile === "abgelehnt") return "bruecke";
+  // A mixed statement that divides goes to the council (its value part); the report also lists it for an expert report.
   if (profile === "trennt") return typ === "T" ? "klaerbar" : "streit";
-  return typ === "T" && proven ? "klaerbar" : "offen";
+  return isFact(typ) && proven ? "klaerbar" : "offen";
 }
 
 /** A supporting statement in its step: carried by every camp, by some, by none, or rejected by all. */
@@ -446,7 +447,7 @@ export function attackStatus(camps: CampCount[], t: number, onThesis: boolean, t
   if (thesis.every(Boolean)) return "abgewehrt";
   if (attack.every(Boolean)) return "haelt";
   if (attack.some(Boolean)) return typ === "T" ? "klaerbar" : "haelt";
-  return typ === "T" && evidence ? "klaerbar" : "offen";
+  return isFact(typ) && evidence ? "klaerbar" : "offen";
 }
 
 /**
@@ -460,7 +461,7 @@ export function attackStatus(camps: CampCount[], t: number, onThesis: boolean, t
 export function verdictOf(entries: { entry: Entry; typ: Typ; rolle: Rolle }[]): Verdict {
   const valueFails = entries.some(
     ({ entry: e, typ, rolle }) =>
-      typ === "W" &&
+      isValue(typ) &&
       ((e.role === "greift_an" && e.status === "haelt") || (rolle === "praemisse" && e.role === "stuetzt" && e.status !== "getragen")),
   );
   if (valueFails) return "faellt";
@@ -824,7 +825,7 @@ export function evaluate(input: EvaluateInput): Ergebnis {
   const core =
     k >= 2
       ? statements
-          .filter((s) => s.rolle !== "schluss" && s.typ === "W" && s.profile === "trennt")
+          .filter((s) => s.rolle !== "schluss" && isValue(s.typ) && s.profile === "trennt")
           .sort((a, b) => b.gap - a.gap || a.nr - b.nr)
           .map((s) => s.nr)
       : [];

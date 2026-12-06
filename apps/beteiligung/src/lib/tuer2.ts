@@ -119,7 +119,7 @@ export async function answerShort(c: C, s: Row, answer: "ja" | "nein"): Promise<
         INSERT INTO moves (tenant_id, consultation_id, submission_id, ord, quote, span_start, span_end, kern, aussage, label, typ, schritt,
                            frage, richtung, einwand, beleg, flags, match, route, state, map_point_id, stance, decided_by, decided_at, decision)
         VALUES (${c.tenantId}, ${c.consultationId}, ${s.id as string}, 0, ${text}, 0, ${text.length}, ${text}, ${node.text as string},
-                ${node.label as string}, ${node.typ === "W" || node.typ === "T" || node.typ === "verfahren" ? (node.typ as string) : "W"},
+                ${node.label as string}, ${node.typ === "W" || node.typ === "T" || node.typ === "G" || node.typ === "verfahren" ? (node.typ as string) : "W"},
                 ${(node.schritt as string | null) ?? null}, ${(node.frage as string | null) ?? null}, ${richtung},
                 ${(node.einwand as string | null) ?? null}, 'keine', ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(flags)}::jsonb)),
                 ${JSON.stringify(decided.match)}, ${decided.stance === -1 ? "gegenteil" : "auto"},

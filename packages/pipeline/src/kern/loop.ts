@@ -284,7 +284,8 @@ export function checkFields(c: KernContext, z: MoveOutput): { fields: MoveOutput
   // The label follows from the question: Empirie, Machbarkeit and Alternativen are facts, Wertkonflikt a value,
   // Zielkonflikt a fact under "wirkung" (what it costs) and a value under "wert" (whether that is acceptable).
   const expected = expectedTyp(f.frage, f.schritt);
-  if (f.typ !== "verfahren" && f.typ !== expected) flags.push("etikett_pruefen");
+  // A mixed statement (R3) is the model's own "could not split it": the editors see the label anyway.
+  if (f.typ !== "verfahren" && f.typ !== "G" && f.typ !== expected) flags.push("etikett_pruefen");
   if (f.richtung === "stuetzt") f.einwand = null;
   else if (!f.einwand) f.einwand = f.kern;
   return { fields: f, flags };

@@ -5,7 +5,7 @@
  */
 
 import type { BelegKey, CampCount, Category, Diagnosis, Ergebnis, Status, StatementOut, StepOut, Verdict } from "./befund.ts";
-import { carries, diagnoseCamps, MIN_CAMP_VOTES, rejects } from "./position.ts";
+import { carries, diagnoseCamps, isFact, isValue, MIN_CAMP_VOTES, rejects } from "./position.ts";
 
 export type CampNames = (string | null | undefined)[] | null | undefined;
 
@@ -57,13 +57,13 @@ export function categoryWords(c: Category, k: number): { label: string; pill: st
 /** The pill of one statement — a joint rejection is a bridge too, but says so. */
 export function pillOf(s: StatementOut, k: number, t: number): string {
   if (s.profile === "abgelehnt") return `${cap(both(k))} Lager lehnen ab`;
-  if (s.category === "offen" && s.typ === "T" && !proven(s)) return "Ohne Beleg geblieben";
+  if (s.category === "offen" && isFact(s.typ) && !proven(s)) return "Ohne Beleg geblieben";
   return groupWords(groupOf(s, t), k).pill;
 }
 
 export const ORDER: Category[] = ["streit", "warnung", "klaerbar", "offen", "bruecke"];
 
-export const TYP_WORDS = { T: "Tatsachenfrage", W: "Wertungsfrage", verfahren: "Frage der Ausgestaltung" } as const;
+export const TYP_WORDS = { T: "Tatsachenfrage", W: "Wertungsfrage", G: "Gemischte Frage", verfahren: "Frage der Ausgestaltung" } as const;
 
 export function statusWords(s: Status, k: number): { text: string; tone: "ok" | "warn" | "bad" | "grey" } {
   const b = bothDat(k);
@@ -251,7 +251,9 @@ export function readingOf(s: StatementOut, r: Ergebnis, names: CampNames): strin
       );
       break;
     case "streit":
-      if (s.typ === "W") {
+      if (s.typ === "G") {
+        out.push("Eine gemischte Frage: Tatsache und Wertung stecken in einem Satz. Ein Gutachten kann den Tatsachenteil klären; die Wertung entscheidet der Rat.");
+      } else if (s.typ === "W") {
         if (overall(r).core[0] === s.nr) out.push("Hier entscheidet sich der Streit: Bei keiner anderen Wertungsfrage liegen die Lager so weit auseinander.");
         out.push("Das kann kein Gutachten beantworten. Die Frage gehört in den Rat, ausdrücklich als Wertentscheidung.");
       } else out.push("Eine Frage der Ausgestaltung: Der Rat kann sie im Beschluss regeln, hier lässt sich verhandeln.");
@@ -270,7 +272,7 @@ export function readingOf(s: StatementOut, r: Ergebnis, names: CampNames): strin
       break;
     }
     case "offen":
-      if (s.typ === "T") out.push(proven(s) ? "Belege liegen vor, aber sie haben kein Lager überzeugt. Vor einem Beschluss zu prüfen." : "Im Verfahren ohne Beleg geblieben. Vor einem Beschluss nachzuliefern.");
+      if (isFact(s.typ)) out.push(proven(s) ? "Belege liegen vor, aber sie haben kein Lager überzeugt. Vor einem Beschluss zu prüfen." : "Im Verfahren ohne Beleg geblieben. Vor einem Beschluss nachzuliefern.");
       else out.push("Keines der Lager hat dazu eine klare Meinung.");
       break;
   }
@@ -297,7 +299,7 @@ export function stepText(step: StepOut, r: Ergebnis): string {
   if (!step.attacks) out.push("Niemand hat sie angegriffen.");
   else out.push(cap(parts.join(", ").replace(/, ([^,]*)$/, " und $1")) + ".");
   if (step.verdict === "faellt") {
-    const values = r.statements.some((s) => s.typ === "W" && s.entries.some((e) => e.step === step.key && e.role === "greift_an" && e.status === "haelt"));
+    const values = r.statements.some((s) => isValue(s.typ) && s.entries.some((e) => e.step === step.key && e.role === "greift_an" && e.status === "haelt"));
     out.push(values ? "Was hier steht, sind Wertungen: Keine Evidenz kann sie abwehren." : "Eine Wertung der Stadt teilt nicht jedes Lager, und das kann keine Evidenz ändern.");
   }
   const weak = c.einseitig ?? 0;
@@ -351,7 +353,7 @@ export function overall(r: Ergebnis): { d: Diagnosis | null; core: number[] } {
   const d = r.diagnoses[0] ?? null;
   if (k < 3 || !d || d.camps.length === k) return { d, core: r.core };
   const core = r.statements
-    .filter((s) => s.rolle !== "schluss" && s.typ === "W" && s.profile === "trennt")
+    .filter((s) => s.rolle !== "schluss" && isValue(s.typ) && s.profile === "trennt")
     .sort((a, b) => b.gap - a.gap || a.nr - b.nr)
     .map((s) => s.nr);
   return { d: diagnoseCamps(r.statements, Array.from({ length: k }, (_, g) => g), r.params.bridgeThreshold), core };
@@ -366,7 +368,7 @@ export function disputeCounts(r: Ergebnis): { values: number; design: number; fa
   const own = r.statements.filter((s) => s.rolle !== "schluss");
   const facts = own.filter((s) => s.category === "klaerbar" && s.profile === "trennt");
   return {
-    values: own.filter((s) => s.category === "streit" && s.typ === "W").length,
+    values: own.filter((s) => s.category === "streit" && isValue(s.typ)).length,
     design: own.filter((s) => s.category === "streit" && s.typ !== "W").length,
     facts: facts.length,
     // Of those, the ones where proof stands on one side only: explained, not studied.

@@ -20,7 +20,7 @@ import "../tueren.css";
 
 export const metadata = { title: "Abstimmen" };
 
-const TYP_LABEL = { T: "Tatsachenfrage", W: "Wertungsfrage", verfahren: "Ausgestaltung" } as const;
+const TYP_LABEL = { T: "Tatsachenfrage", W: "Wertungsfrage", G: "Tatsache und Wertung", verfahren: "Ausgestaltung" } as const;
 const EVIDENCE = { messdaten: ["Beleg mit Messdaten", "Belege mit Messdaten"], studie: ["Studie", "Studien"], vergleichsfall: ["Vergleichsfall", "Vergleichsfälle"] } as const;
 
 /** One line under the statement: which question of the justification it answers, and what evidence stands behind it. */

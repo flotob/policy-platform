@@ -66,7 +66,7 @@ function fieldsFrom(form: FormData, rolle: string): Partial<NodeFields> | string
   if (!label) return "Bitte geben Sie ein Stichwort an.";
   if (rolle === "schluss") return { text, label };
   const typ = field(form, "typ");
-  if (!["T", "W", "verfahren"].includes(typ)) return "Bitte wählen Sie: Tatsache, Wertung oder Ausgestaltung.";
+  if (!["T", "W", "G", "verfahren"].includes(typ)) return "Bitte wählen Sie: Tatsache, Wertung oder Ausgestaltung.";
   const schritt = field(form, "schritt") as NodeFields["schritt"];
   if (!STEPS.some((s) => s.key === schritt)) return "Bitte wählen Sie den Schritt der Begründung.";
   if (rolle === "praemisse") {

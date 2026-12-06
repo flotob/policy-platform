@@ -21,6 +21,7 @@ import { noul, type JevJudge, type LlmProvider } from "@policy/llm";
 import { z } from "zod";
 
 import type { Ergebnis, StatementOut } from "./befund.ts";
+import { isFact, isValue } from "./position.ts";
 import {
   campLabel,
   alike,
@@ -318,7 +319,7 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
   const groups: { section: SectionKey; items: StatementOut[]; lead: (n: number) => string; tail?: (s: StatementOut) => string }[] = [
     {
       section: "rat",
-      items: own.filter((x) => x.category === "streit" && x.typ === "W"),
+      items: own.filter((x) => x.category === "streit" && isValue(x.typ)),
       lead: (n) => {
         const what = `${n === 1 ? "eine Wertungsfrage" : `${num(n)} Wertungsfragen`} die Lager`;
         const verb = pl(n, "trennt", "trennen");
@@ -346,13 +347,20 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
       lead: (n) => `Bei ${n === 1 ? `einer${further} Tatsachenfrage` : `${num(n)}${further} Tatsachenfragen`} sind die Lager uneins. Empfehlung: ein Gutachten, das ${pl(n, "sie", "sie")} vor dem Beschluss klärt.`,
     },
     {
+      // R3: a mixed statement the camps are split on also goes here — for its fact part.
+      section: "klaeren",
+      items: own.filter((x) => x.category === "streit" && x.typ === "G"),
+      lead: (n) =>
+        `${n === 1 ? "Eine gemischte Frage" : `${cap(num(n))} gemischte Fragen`} — Tatsache und Wertung in einem Satz — ${pl(n, "trennt", "trennen")} die Lager. Ein Gutachten kann den Tatsachenteil klären; die Wertung bleibt beim Rat.`,
+    },
+    {
       section: "klaeren",
       items: own.filter((x) => study(x) && x.profile !== "trennt"),
       lead: (n) => `Zu ${n === 1 ? `einer${further} Tatsachenfrage` : `${num(n)}${further} Tatsachenfragen`} liegen Belege vor, aber kein Lager hat sich festgelegt. Empfehlung: ein Gutachten.`,
     },
     {
       section: "klaeren",
-      items: own.filter((x) => x.category === "offen" && x.typ === "T"),
+      items: own.filter((x) => x.category === "offen" && isFact(x.typ)),
       lead: (n) => `Bei ${n === 1 ? "einer Tatsachenfrage" : `${num(n)} Tatsachenfragen`} hat sich kein Lager festgelegt, und es liegt kein Beleg vor. Empfehlung: vor dem Beschluss belegen oder ein Gutachten.`,
     },
   ];
@@ -361,7 +369,7 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
     add(g.section, g.lead(g.items.length), g.items.map((x) => x.nr));
     for (const s of g.items) {
       // Evidence counts at fact questions only (W7, I10); a value question has no proof.
-      const ev = s.typ === "T" ? evidenceText(s) : null;
+      const ev = isFact(s.typ) ? evidenceText(s) : null;
       add(g.section, `${ref(s)}: ${sides(s)}.${ev ? ` Belege. ${ev}` : ""}${g.tail?.(s) ?? ""}`, [s.nr]);
     }
   }
@@ -380,7 +388,7 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
     const weakValues = r.statements.filter(
       (s) =>
         s.rolle === "praemisse" &&
-        s.typ === "W" &&
+        isValue(s.typ) &&
         s.entries.some((e) => e.step === st.key && e.role === "stuetzt" && e.status !== "getragen") &&
         !standing.some((x) => x.nr === s.nr),
     );

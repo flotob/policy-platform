@@ -3,6 +3,7 @@
 export const TYP = {
   T: { label: "Tatsache", text: "Daten, Studien oder Erfahrung können es klären." },
   W: { label: "Wertung", text: "Eine Frage, was richtig, gerecht oder zumutbar ist. Das entscheidet der Rat." },
+  G: { label: "Gemischt", text: "Tatsache und Wertung in einem Satz, nicht zu trennen. Ein Gutachten klärt den Tatsachenteil, der Rat entscheidet die Wertung." },
   verfahren: { label: "Ausgestaltung", text: "Ein Vorschlag, wie die Maßnahme gestaltet wird: Frist, Ausnahme, Förderung." },
 } as const;
 

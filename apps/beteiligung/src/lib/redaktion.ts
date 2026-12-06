@@ -13,7 +13,7 @@ import { getDb } from "./db";
 type Row = Record<string, unknown>;
 const rows = async (q: ReturnType<typeof sql>) => (await getDb().execute(q)).rows as Row[];
 
-export type Typ = "T" | "W" | "verfahren";
+export type Typ = "T" | "W" | "G" | "verfahren";
 export type NodeStatus = "draft" | "released" | "rejected" | "merged";
 export type Rolle = "schluss" | "praemisse" | "beitrag";
 

@@ -11,7 +11,7 @@ import { z } from "zod";
 import { QUESTION_KEYS, STEP_KEYS, type QuestionKey, type StepKey } from "./modell.ts";
 
 export { QUESTION_KEYS, STEP_KEYS, type QuestionKey, type StepKey };
-export const TYP_KEYS = ["T", "W", "verfahren"] as const;
+export const TYP_KEYS = ["T", "W", "G", "verfahren"] as const;
 export const BELEG_KEYS = ["keine", "behauptung", "vergleichsfall", "studie", "messdaten"] as const;
 
 export type Typ = (typeof TYP_KEYS)[number];
@@ -178,7 +178,7 @@ Regeln:
 3. kern: die Behauptung so, wie der Verfasser sie aufstellt, in einem Satz, mit abgestreiftem Ton („Ökodiktatur“ wird „Die Pflicht greift unverhältnismäßig ins Eigentum ein“).
 4. aussage: der Satz, über den Bürgerinnen und Bürger abstimmen. Ein neutraler Aussagesatz mit genau einer Behauptung, ohne Begründungsnebensatz („…, weil …“), in der Richtung des Verfassers: Wer ihm zustimmt, teilt dessen Position. Zahlen und Orte wie im Text.
 5. label: ein Stichwort für die Übersicht, höchstens 45 Zeichen.
-6. typ: „T“ (Tatsache: Daten, Studien oder Erfahrung können es prüfen), „W“ (Wertung: was richtig, gerecht, zumutbar oder den Preis wert ist), „verfahren“ (ein Vorschlag, wie die Maßnahme auszugestalten ist: Frist, Ausnahme, Förderung, Härtefallregel).
+6. typ: „T“ (Tatsache: Daten, Studien oder Erfahrung können es prüfen), „W“ (Wertung: was richtig, gerecht, zumutbar oder den Preis wert ist), „verfahren“ (ein Vorschlag, wie die Maßnahme auszugestalten ist: Frist, Ausnahme, Förderung, Härtefallregel). Stecken Tatsache und Wertung in einer Behauptung („bezahlbar“, „ausreichend“, „zumutbar“), zerlege sie in zwei Züge: die Tatsache („Die Pflicht kostet einen Haushalt 3 Prozent der Bausumme“) und die Wertung („Diese Last ist gerechtfertigt“). Nur wenn das nicht geht: „G“ (gemischt).
 7. schritt und richtung: welchen Schritt der Begründung der Zug stützt („stuetzt“) oder angreift („greift_an“). Ein Ausgestaltungsvorschlag, der einen Einwand auffängt, stützt den Schritt, den der Einwand angreift.
 8. frage: welche Prüffrage der Zug stellt (bei einem Angriff) oder beantwortet (bei einer Stütze). Nur die Paare aus der Liste oben sind erlaubt.
    - „empirie“: Tatsachen über die Lage, die Wirkung oder darüber, ob die Wirkung dem Ziel dient („Der Strom kommt gar nicht ins Netz“).
