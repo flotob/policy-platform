@@ -10,6 +10,8 @@
  *                       and queue the machine's work (skeleton + one decomposition each)
  *     --reset-analysis  forget everything the machine and the editors did on the demo
  *                       (nodes, moves, jobs, texts) — the uploads stay
+ *     --slug <s>        seed the same demo under another address in Musterstadt (a test copy next to the
+ *                       real demo, e.g. to try a changed model on fresh statements)
  *     --keep-texts      with --reset-analysis: keep the extracted texts and the cached
  *                       model outputs, so the rerun costs one skeleton call and the Jev judgments
  *   The reset also removes everything citizens did (votes, own points, uploads, invitation
@@ -50,9 +52,9 @@ const CAMPAIGN = {
     "Musterstadt verfehlt sein Klimaziel 2035 deutlich. Eine Solarpflicht für Neubauten liefert in einem Baujahr mehr Solarleistung als vier Jahre Förderung, senkt die Betriebskosten der Gebäude und ist mit Übergangsfristen und einer Härtefallklausel umsetzbar. Die Mehrkosten von 1,5 bis 2 Prozent der Bausumme sind angesichts von dreißig Jahren eigenem Strom zumutbar.",
   steps: {
     lage: "Musterstadt verfehlt sein Klimaziel 2035 deutlich. Jedes Jahr entstehen rund 900 Neubauten, deren Dächer ungenutzt bleiben. Die Netze haben Reserven, die Mehrkosten liegen bei 1,5 bis 2 Prozent der Bausumme.",
-    wirkung: "Eine Pflicht liefert in einem einzigen Baujahr mehr Solarleistung als vier Jahre Förderung. Die Gebäude werden günstiger im Betrieb, die Stadt kommt ihrem Ziel messbar näher.",
-    weg: "Die Pflicht ist umsetzbar: Das Handwerk kann planen, Härtefälle regelt die Satzung, Übergangsfristen geben Zeit. Freiwilligkeit und Ausschreibungen hatten zwanzig Jahre und haben nicht gereicht.",
-    eingriff: "Zwei Prozent Mehrkosten für dreißig Jahre eigenen Strom sind Bauherren zumutbar. Der Eingriff ins Eigentum ist begrenzt, bezifferbar und durch das Gemeinwohlziel gerechtfertigt.",
+    wirkung: "Eine Pflicht liefert in einem einzigen Baujahr mehr Solarleistung als vier Jahre Förderung, und die Gebäude werden günstiger im Betrieb. Die Pflicht ist umsetzbar: Das Handwerk kann planen, Härtefälle regelt die Satzung, Übergangsfristen geben Zeit.",
+    ziel: "Der Solarstrom der Neubauten bringt die Stadt ihrem Klimaziel 2035 messbar näher. Freiwilligkeit und Ausschreibungen hatten zwanzig Jahre und haben nicht gereicht.",
+    wert: "Zwei Prozent Mehrkosten für dreißig Jahre eigenen Strom sind Bauherren zumutbar. Der Eingriff ins Eigentum ist begrenzt, bezifferbar und durch das Gemeinwohlziel gerechtfertigt.",
   },
   params: {
     doors: { abstimmen: true, kurzaussage: true, stellungnahme: true },
@@ -75,6 +77,12 @@ const member = memberIdx > 0 ? process.argv[memberIdx + 1] : undefined;
 const withStatements = process.argv.includes("--statements");
 const resetAnalysis = process.argv.includes("--reset-analysis");
 const keepTexts = process.argv.includes("--keep-texts");
+const slugIdx = process.argv.indexOf("--slug");
+if (slugIdx > 0) {
+  const slug = process.argv[slugIdx + 1];
+  if (!slug || !/^[a-z0-9-]+$/.test(slug)) throw new Error("--slug needs an address like modelltest");
+  CAMPAIGN.slug = slug;
+}
 
 const db = new pg.Client({ connectionString: url });
 await db.connect();

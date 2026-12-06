@@ -8,6 +8,7 @@
     "./prompts": "./src/prompts.ts",
     "./kern": "./src/kern/index.ts",
     "./kern/text": "./src/kern/befund-text.ts",
+    "./kern/modell": "./src/kern/modell.ts",
     "./kern/absender": "./src/kern/absender.ts"
   },
   "scripts": {

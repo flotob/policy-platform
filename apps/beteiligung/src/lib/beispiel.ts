@@ -4,7 +4,7 @@
  * story, and follow it when the example is evaluated again. Kept in memory per published report.
  */
 import { sql } from "@policy/db";
-import type { Ergebnis, StatementOut } from "@policy/pipeline/kern";
+import { upgradeErgebnis, type Ergebnis, type StatementOut } from "@policy/pipeline/kern";
 import { campName, categoryWords, checkLines, firmBridge, groupOf, groupWords, overall, readingOf } from "@policy/pipeline/kern/text";
 
 import { namingOf } from "./bericht";
@@ -55,7 +55,7 @@ export async function landingExample(): Promise<Example | null> {
     const res = (await db.execute(sql`SELECT result, camp_names FROM campaign_results WHERE id = ${rep.result_id} AND campaign_id = ${c.id}`))
       .rows[0] as Row | undefined;
     const hidden = await hiddenOf(c);
-    const value = res ? build(res.result as Ergebnis, namingOf(res.camp_names)?.names ?? null, hidden.nodes, `/${c.tenant.slug}/${c.slug}`, c.title) : null;
+    const value = res ? build(upgradeErgebnis(res.result as Ergebnis), namingOf(res.camp_names)?.names ?? null, hidden.nodes, `/${c.tenant.slug}/${c.slug}`, c.title) : null;
     cache = { report: rep.id as string, value };
     return value;
   } catch (e) {

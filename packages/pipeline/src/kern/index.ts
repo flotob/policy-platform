@@ -2,6 +2,7 @@ export * from "./decide.ts";
 export * from "./loop.ts";
 export * from "./match.ts";
 export * from "./prompts.ts";
+export { QUESTION_STEPS, OWN_QUESTION, expectedTyp, upgradePair, isLegacyModel, upgradeErgebnis } from "./modell.ts";
 export * from "./review.ts";
 export * from "./text.ts";
 export * from "./ocr.ts";

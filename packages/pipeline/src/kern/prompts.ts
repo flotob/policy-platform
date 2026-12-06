@@ -8,13 +8,12 @@
 
 import { z } from "zod";
 
-export const STEP_KEYS = ["lage", "wirkung", "weg", "eingriff"] as const;
-export const QUESTION_KEYS = ["lage", "wirkung", "weg", "nebenfolgen", "wert"] as const;
+import { QUESTION_KEYS, STEP_KEYS, type QuestionKey, type StepKey } from "./modell.ts";
+
+export { QUESTION_KEYS, STEP_KEYS, type QuestionKey, type StepKey };
 export const TYP_KEYS = ["T", "W", "verfahren"] as const;
 export const BELEG_KEYS = ["keine", "behauptung", "vergleichsfall", "studie", "messdaten"] as const;
 
-export type StepKey = (typeof STEP_KEYS)[number];
-export type QuestionKey = (typeof QUESTION_KEYS)[number];
 export type Typ = (typeof TYP_KEYS)[number];
 export type Beleg = (typeof BELEG_KEYS)[number];
 export type Richtung = "stuetzt" | "greift_an";
@@ -26,9 +25,9 @@ export interface KernContext {
   question: string;
   measure: string;
   justification: string | null;
-  steps: { key: StepKey; label: string; these: string }[];
+  steps: { key: StepKey; label: string; hint?: string; these: string }[];
   /** The five critical questions and the steps each may attack (a campaign parameter). */
-  questions: { key: QuestionKey; label: string; steps: readonly StepKey[] }[];
+  questions: { key: QuestionKey; label: string; hint?: string; steps: readonly StepKey[] }[];
 }
 
 function toProviderSchema(schema: z.ZodType): Record<string, unknown> {
@@ -47,6 +46,7 @@ export const skeletonOutput = z
         z
           .object({
             schritt: z.enum(STEP_KEYS),
+            frage: z.enum(QUESTION_KEYS),
             aussage: z.string().min(10).max(300),
             label: z.string().min(2).max(60),
             typ: z.enum(["T", "W"]),
@@ -69,14 +69,16 @@ Regeln:
 4. Je Schritt eine bis vier Aussagen: das Tragende, nicht jede Nebenbemerkung.
 5. typ: „T“ (Tatsache), wenn Daten, Studien oder Erfahrung die Aussage prüfen können; „W“ (Wertung), wenn es darum geht, was richtig, gerecht, zumutbar oder den Preis wert ist.
 6. label: ein Stichwort für die Übersicht, höchstens 45 Zeichen.
-7. schluss: die Entscheidung selbst als Aussagesatz („Musterstadt soll …“), abstimmbar wie die anderen.`;
+7. frage: welchen der möglichen Einwände die Aussage vorwegnimmt und beantwortet, nur einer, der zu ihrem Schritt passt (Liste unten). „Die Satzung regelt Härtefälle“ beantwortet „machbarkeit“, „Förderung allein hat nicht gereicht“ beantwortet „alternativen“.
+8. schluss: die Entscheidung selbst als Aussagesatz („Musterstadt soll …“), abstimmbar wie die anderen.`;
 
 export function skeletonPrompt(c: KernContext): string {
-  const steps = c.steps.map((s) => `[${s.key}] ${s.label}:\n${s.these}`).join("\n\n");
+  const steps = c.steps.map((s) => `[${s.key}] ${s.label}${s.hint ? ` (${s.hint})` : ""}:\n${s.these}`).join("\n\n");
   return (
     `Gemeinde: ${c.town}\nEntscheidungsfrage: ${c.question}\nMaßnahme: ${c.measure}\n\n` +
     (c.justification ? `Begründung der Gemeinde im Zusammenhang:\n${c.justification}\n\n` : "") +
     `Die Begründung in vier Schritten:\n\n${steps}\n\n` +
+    `Die möglichen Einwände (frage) und die Schritte, zu denen sie passen:\n${c.questions.map((q) => `- „${q.key}“: ${q.label}. Schritte: ${q.steps.join(", ")}`).join("\n")}\n\n` +
     `Zerlege die vier Schritte in abstimmbare Aussagen und formuliere den Schluss.`
   );
 }
@@ -102,8 +104,10 @@ export type MoveOutput = z.infer<typeof moveOutput>;
 export const movesJsonSchema = toProviderSchema(movesOutput);
 
 export function movesSystem(c: KernContext): string {
-  const steps = c.steps.map((s) => `- „${s.key}“ (${s.label}): ${s.these}`).join("\n");
-  const questions = c.questions.map((q) => `- „${q.key}“: ${q.label} Greift an: ${q.steps.map((s) => `„${s}“`).join(" oder ")}.`).join("\n");
+  const steps = c.steps.map((s) => `- „${s.key}“ (${s.label}${s.hint ? `: ${s.hint}` : ""}) Die Gemeinde sagt: ${s.these}`).join("\n");
+  const questions = c.questions
+    .map((q) => `- „${q.key}“: ${q.label}.${q.hint ? ` ${q.hint}` : ""} Erlaubte Schritte: ${q.steps.map((s) => `„${s}“`).join(" oder ")}.`)
+    .join("\n");
   return `Du liest eine Stellungnahme zu einer Maßnahme, die eine Gemeinde zur Diskussion stellt, und zerlegst sie in Züge. Ein Zug ist eine einzelne Behauptung, der man für sich zustimmen oder die man bestreiten kann.
 
 Gemeinde: ${c.town}
@@ -124,7 +128,12 @@ Regeln:
 5. label: ein Stichwort für die Übersicht, höchstens 45 Zeichen.
 6. typ: „T“ (Tatsache: Daten, Studien oder Erfahrung können es prüfen), „W“ (Wertung: was richtig, gerecht, zumutbar oder den Preis wert ist), „verfahren“ (ein Vorschlag, wie die Maßnahme auszugestalten ist: Frist, Ausnahme, Förderung, Härtefallregel).
 7. schritt und richtung: welchen Schritt der Begründung der Zug stützt („stuetzt“) oder angreift („greift_an“). Ein Ausgestaltungsvorschlag, der einen Einwand auffängt, stützt den Schritt, den der Einwand angreift.
-8. frage: welche Prüffrage der Zug stellt (bei einem Angriff) oder beantwortet (bei einer Stütze). Nur die Paare aus der Liste oben sind erlaubt. Nebenfolgen (Kosten, Mieten, Wartung, Belastung bestimmter Gruppen) haben immer frage „nebenfolgen“: als Tatsache („Die Mehrkosten liegen bei 3 Prozent“) mit schritt „lage“, als Wertung („Das ist nicht zumutbar“) mit schritt „eingriff“.
+8. frage: welche Prüffrage der Zug stellt (bei einem Angriff) oder beantwortet (bei einer Stütze). Nur die Paare aus der Liste oben sind erlaubt.
+   - „empirie“: Tatsachen über die Lage, die Wirkung oder darüber, ob die Wirkung dem Ziel dient („Der Strom kommt gar nicht ins Netz“).
+   - „machbarkeit“: ob sich die Maßnahme überhaupt umsetzen lässt: Personal, Material, Zeit, Geld, Zuständigkeit („Das Handwerk schafft die Menge nicht“), immer mit schritt „wirkung“.
+   - „alternativen“: ein anderes Mittel erreicht dasselbe Ziel billiger oder schonender („Ausschreibungen statt Pflicht“), immer mit schritt „ziel“.
+   - „zielkonflikt“: die Maßnahme verletzt nebenbei einen anderen Wert oder belastet bestimmte Gruppen (Kosten, Mieten, Wartung): als Tatsache („Die Mehrkosten liegen bei 3 Prozent“) mit schritt „wirkung“, als Wertung („Das ist für Familien nicht zumutbar“) mit schritt „wert“.
+   - „wertkonflikt“: der Wert hinter dem Ziel wiegt nicht schwer genug für das, was er kostet, immer mit schritt „wert“.
 9. einwand: bei einem Angriff der Einwand in einem kurzen Satz, so wie er erhoben wird („Das Handwerk schafft die Menge nicht.“); bei einer Stütze null.
 10. beleg: was der Verfasser für die Behauptung anführt: „keine“ (nichts, etwa bei Wertungen), „behauptung“ (eine Tatsache ohne Quelle), „vergleichsfall“ (eine andere Stadt, ein Präzedenzfall), „studie“ (eine benannte Studie oder ein Gutachten), „messdaten“ (eigene Zahlen oder Messungen mit Herkunft).`;
 }

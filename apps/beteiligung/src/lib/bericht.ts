@@ -6,7 +6,7 @@
  */
 
 import { sql } from "@policy/db";
-import { conclusions, type Absatz, type Checks, type Ergebnis, type Satz } from "@policy/pipeline/kern";
+import { conclusions, upgradeErgebnis, type Absatz, type Checks, type Ergebnis, type Satz } from "@policy/pipeline/kern";
 
 import type { SavedResult } from "./auswertung";
 import type { Campaign } from "./campaigns";
@@ -121,5 +121,5 @@ export async function publishedBundle(c: Campaign) {
   const r = await rows(sql`SELECT * FROM campaign_results WHERE id = ${report.resultId} AND campaign_id = ${c.id}`);
   if (!r[0]) return null;
   const naming = namingOf(r[0].camp_names);
-  return { report, result: r[0].result as Ergebnis, version: Number(r[0].version), naming, createdAt: String(r[0].created_at) };
+  return { report, result: upgradeErgebnis(r[0].result as Ergebnis), version: Number(r[0].version), naming, createdAt: String(r[0].created_at) };
 }

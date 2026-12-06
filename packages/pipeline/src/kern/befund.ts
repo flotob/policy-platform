@@ -413,7 +413,7 @@ const shownAttack = (contra: MoveIn[]) => contra.find((m) => !m.personal)?.aussa
 
 // ———— The evaluation ————
 
-const STEP_ORDER: StepKey[] = ["lage", "wirkung", "weg", "eingriff"];
+const STEP_ORDER: StepKey[] = ["lage", "wirkung", "ziel", "wert"];
 const ROLE_ORDER: Record<Rolle, number> = { schluss: 0, praemisse: 1, beitrag: 2 };
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");

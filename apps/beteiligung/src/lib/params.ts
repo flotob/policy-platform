@@ -4,6 +4,8 @@
  * here, never as a constant in the pipeline (invariant I12).
  */
 
+import { QUESTION_STEPS, type QuestionKey as KernQuestionKey, type StepKey as KernStepKey } from "@policy/pipeline/kern/modell";
+
 /** Who decides in the editorial queue (Florian 2026-10-25: a human gate, with an AI mode). */
 export type EditorialMode = "mensch" | "assistiert" | "ki";
 
@@ -62,32 +64,31 @@ export const EDITORIAL_MODES: Record<EditorialMode, { label: string; text: strin
 };
 
 /**
- * The four steps of a justification (the artifact's step model, Florian
- * 2026-10-25) — close to the proportionality test: the situation, suitable,
- * necessary, appropriate.
+ * The four steps of a justification and the five objections (critical questions) that attack them:
+ * Stephan's model (paper v10/v12), on the platform since December 2026. Keys and the question→step
+ * table come from @policy/pipeline (kern/modell.ts); labels and hints are here.
  */
 export const STEPS = [
   { key: "lage", label: "So ist die Lage", hint: "Die Tatsachen, von denen die Maßnahme ausgeht." },
-  { key: "wirkung", label: "Das bewirkt unser Vorhaben", hint: "Was sich ändert, wenn die Stadt sie beschließt." },
-  { key: "weg", label: "So kommen wir ans Ziel", hint: "Warum der Weg gangbar ist und besser als die Alternativen." },
-  { key: "eingriff", label: "Dafür lohnt sich der Eingriff", hint: "Warum die Last für die Betroffenen zumutbar ist." },
-] as const;
+  { key: "wirkung", label: "Das bewirkt unser Vorhaben", hint: "Was sich ändert, wenn die Stadt sie beschließt, und ob sie sich umsetzen lässt." },
+  { key: "ziel", label: "So kommen wir ans Ziel", hint: "Warum diese Wirkung dem Ziel dient und kein anderer Weg besser ist." },
+  { key: "wert", label: "Dafür lohnt sich der Eingriff", hint: "Warum das Ziel die Last wert ist, die es den Betroffenen auferlegt." },
+] as const satisfies readonly { key: KernStepKey; label: string; hint: string }[];
 
 export type StepKey = (typeof STEPS)[number]["key"];
 export type Steps = Partial<Record<StepKey, string>>;
 
 /**
- * The five objections (critical questions) and the step each one attacks (a parameter, not code:
- * Stephan may remap). Wording from Stephan's deck (Nov 2026) where it means the same; "lage" in the
- * same style. His v10 model (P3 Ziel, P4 Wert, "Es lässt sich nicht umsetzen") is a later switch.
+ * The five objections, each with Stephan's name for it, the sentence we show, and the steps it attacks
+ * (a parameter in principle; the table itself is QUESTION_STEPS in kern/modell.ts).
  */
 export const QUESTIONS = [
-  { key: "lage", label: "Die Lage ist eine andere", steps: ["lage"] },
-  { key: "wirkung", label: "Die Wirkung tritt nicht ein", steps: ["wirkung"] },
-  { key: "weg", label: "Es geht auch anders", steps: ["weg"] },
-  { key: "nebenfolgen", label: "Ein anderer Wert leidet darunter", steps: ["lage", "eingriff"] },
-  { key: "wert", label: "Das ist es nicht wert", steps: ["eingriff"] },
-] as const;
+  { key: "empirie", name: "Empirie", label: "Die Tatsachen sind anders", hint: "Lage, Wirkung oder Zielerreichung sind nicht so, wie die Stadt sagt.", steps: QUESTION_STEPS.empirie },
+  { key: "machbarkeit", name: "Machbarkeit", label: "Es lässt sich nicht umsetzen", hint: "Personal, Material, Zeit, Geld oder Zuständigkeit fehlen.", steps: QUESTION_STEPS.machbarkeit },
+  { key: "alternativen", name: "Alternativen", label: "Es geht auch anders", hint: "Ein anderes Mittel erreicht dasselbe Ziel billiger oder schonender.", steps: QUESTION_STEPS.alternativen },
+  { key: "zielkonflikt", name: "Zielkonflikt", label: "Ein anderer Wert leidet darunter", hint: "Die Maßnahme verletzt nebenbei etwas anderes, das auch zählt.", steps: QUESTION_STEPS.zielkonflikt },
+  { key: "wertkonflikt", name: "Wertkonflikt", label: "Das ist es nicht wert", hint: "Das Ziel wiegt nicht schwer genug für das, was es kostet.", steps: QUESTION_STEPS.wertkonflikt },
+] as const satisfies readonly { key: KernQuestionKey; name: string; label: string; hint: string; steps: readonly KernStepKey[] }[];
 
 export const STATES = {
   entwurf: { label: "Entwurf", text: "Noch nicht vorbereitet. Nur Ihre Verwaltung sieht das Verfahren." },

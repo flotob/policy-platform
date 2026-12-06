@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { evaluate, type BelegKey, type Ergebnis, type EvaluateInput, type MoveIn, type NodeIn, type SourceIn } from "@policy/pipeline/kern";
+import { evaluate, upgradeErgebnis, type BelegKey, type Ergebnis, type EvaluateInput, type MoveIn, type NodeIn, type SourceIn } from "@policy/pipeline/kern";
 
 import { townSenders } from "./absender";
 import type { CampNaming } from "./bericht";
@@ -172,7 +172,8 @@ export interface SavedResult {
 const toSaved = (r: Row): SavedResult => ({
   id: r.id as string,
   version: Number(r.version),
-  result: r.result as Ergebnis,
+  // Stored results are frozen; one from before the model switch is read in the current model.
+  result: upgradeErgebnis(r.result as Ergebnis),
   campNames: r.camp_names ?? null,
   createdAt: String(r.created_at),
 });

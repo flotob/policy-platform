@@ -40,9 +40,9 @@ function context(s: Statement): string {
 /** The four steps as topics to go on with after a round: plain names, and what each covers. */
 const TOPICS: Record<StepKey, { name: string; hint: string }> = {
   lage: { name: "Die Lage", hint: "Wie es heute ist: die Tatsachen, von denen die Stadt ausgeht." },
-  wirkung: { name: "Die Wirkung", hint: "Was sich ändert, wenn die Stadt die Maßnahme beschließt." },
-  weg: { name: "Der Weg", hint: "Ob der Weg gangbar ist, und ob es anders besser ginge." },
-  eingriff: { name: "Der Eingriff", hint: "Ob sich die Last lohnt und den Betroffenen zuzumuten ist." },
+  wirkung: { name: "Die Wirkung", hint: "Was sich ändert, wenn die Stadt die Maßnahme beschließt, und ob sie sich umsetzen lässt." },
+  ziel: { name: "Das Ziel", hint: "Ob die Wirkung dem Ziel dient, und ob es anders besser ginge." },
+  wert: { name: "Der Eingriff", hint: "Ob sich die Last lohnt und den Betroffenen zuzumuten ist." },
 };
 
 /** The round travels with every vote: where it began, and the topic, if one was chosen. */

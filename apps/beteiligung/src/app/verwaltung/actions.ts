@@ -227,7 +227,7 @@ async function queueAnalysis(tenantId: string, campaignId: string, consultationI
 export async function setState(id: string, to: CampaignState): Promise<void> {
   const { staff, campaign } = await own(id);
   if (!NEXT[campaign.state]?.includes(to)) redirect(`/verwaltung/${id}`);
-  if (to === "vorbereitung" && !(campaign.steps.lage && campaign.steps.wirkung && campaign.steps.weg && campaign.steps.eingriff)) {
+  if (to === "vorbereitung" && !(campaign.steps.lage && campaign.steps.wirkung && campaign.steps.ziel && campaign.steps.wert)) {
     redirect(`/verwaltung/${id}?fehler=begruendung#begruendung`);
   }
   await getDb().execute(sql`UPDATE campaigns SET state = ${to}, updated_at = now() WHERE id = ${campaign.id}`);

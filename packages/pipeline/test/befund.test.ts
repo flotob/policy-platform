@@ -84,7 +84,7 @@ describe("Nach Argument: attack statuses and step verdicts", () => {
     expect(supportStatus([camp(85), camp(70)], T)).toBe("getragen");
   });
   it("a holding value attack makes the step fall; a holding fact attack makes it wobble", () => {
-    const e = (status: "haelt" | "abgewehrt" | "klaerbar", role: "greift_an" | "stuetzt" = "greift_an") => ({ step: "eingriff" as const, question: "wert", role, status, attack: null, camp: null });
+    const e = (status: "haelt" | "abgewehrt" | "klaerbar", role: "greift_an" | "stuetzt" = "greift_an") => ({ step: "wert" as const, question: "wertkonflikt", role, status, attack: null, camp: null });
     expect(verdictOf([{ entry: e("haelt"), typ: "W", rolle: "beitrag" }])).toBe("faellt");
     expect(verdictOf([{ entry: e("haelt"), typ: "T", rolle: "beitrag" }])).toBe("wackelt");
     expect(verdictOf([{ entry: e("abgewehrt"), typ: "T", rolle: "praemisse" }, { entry: e("klaerbar"), typ: "T", rolle: "beitrag" }])).toBe("haelt");
@@ -96,12 +96,12 @@ describe("evaluate", () => {
   const nodes: NodeIn[] = [
     { id: "root", ord: 1, text: "Die Stadt soll X tun.", typ: "W", rolle: "schluss", schritt: null, frage: null, richtung: null, version: 1 },
     { id: "fact", ord: 2, text: "Die Netze haben Reserven.", typ: "T", rolle: "praemisse", schritt: "lage", frage: null, richtung: "stuetzt", version: 1 },
-    { id: "value", ord: 3, text: "Die Mehrkosten sind zumutbar.", typ: "W", rolle: "praemisse", schritt: "eingriff", frage: null, richtung: "stuetzt", version: 1 },
-    { id: "attack", ord: 4, text: "Die Mehrkosten sind für Familien nicht tragbar.", typ: "W", rolle: "beitrag", schritt: "eingriff", frage: "wert", richtung: "greift_an", version: 1 },
-    { id: "skill", ord: 5, text: "Das Handwerk schafft die Menge nicht.", typ: "T", rolle: "beitrag", schritt: "weg", frage: "weg", richtung: "greift_an", version: 1 },
-    { id: "frist", ord: 6, text: "Übergangsfristen sind sinnvoll.", typ: "verfahren", rolle: "beitrag", schritt: "weg", frage: "weg", richtung: "stuetzt", version: 1 },
-    { id: "speicher", ord: 7, text: "Speicher erhöhen den Eigenverbrauch.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "wirkung", richtung: "stuetzt", version: 1 },
-    { id: "kosten", ord: 8, text: "Solarstrom senkt die Betriebskosten.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "wirkung", richtung: "stuetzt", version: 1 },
+    { id: "value", ord: 3, text: "Die Mehrkosten sind zumutbar.", typ: "W", rolle: "praemisse", schritt: "wert", frage: null, richtung: "stuetzt", version: 1 },
+    { id: "attack", ord: 4, text: "Die Mehrkosten sind für Familien nicht tragbar.", typ: "W", rolle: "beitrag", schritt: "wert", frage: "wertkonflikt", richtung: "greift_an", version: 1 },
+    { id: "skill", ord: 5, text: "Das Handwerk schafft die Menge nicht.", typ: "T", rolle: "beitrag", schritt: "ziel", frage: "alternativen", richtung: "greift_an", version: 1 },
+    { id: "frist", ord: 6, text: "Übergangsfristen sind sinnvoll.", typ: "verfahren", rolle: "beitrag", schritt: "ziel", frage: "alternativen", richtung: "stuetzt", version: 1 },
+    { id: "speicher", ord: 7, text: "Speicher erhöhen den Eigenverbrauch.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "empirie", richtung: "stuetzt", version: 1 },
+    { id: "kosten", ord: 8, text: "Solarstrom senkt die Betriebskosten.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "empirie", richtung: "stuetzt", version: 1 },
   ];
   const A: Record<string, -1 | 0 | 1> = { root: 1, fact: 1, value: 1, attack: -1, skill: 1, frist: 1, speicher: 1, kosten: 1 };
   const B: Record<string, -1 | 0 | 1> = { root: -1, fact: 1, value: -1, attack: 1, skill: 1, frist: 1, speicher: 1, kosten: 1 };
@@ -116,11 +116,11 @@ describe("evaluate", () => {
   const input: EvaluateInput = {
     nodes,
     moves: [
-      { id: "m1", node: "frist", stance: 1, richtung: "stuetzt", schritt: "weg", frage: "weg", beleg: "keine", aussage: "Fristen, damit die Pflicht sicher kommt.", quote: "Fristen ja, damit die Pflicht sauber kommt.", participant: "p01", sender: "Privatperson", source: null },
-      { id: "m2", node: "frist", stance: 1, richtung: "greift_an", schritt: "eingriff", frage: "wert", beleg: "keine", aussage: "Fristen so lang, dass sich die Pflicht erledigt.", quote: "Fristen ja, bis sich das Thema erledigt hat.", participant: "p20", sender: "Privatperson", source: null },
-      { id: "m3", node: "fact", stance: -1, richtung: "greift_an", schritt: "lage", frage: "lage", beleg: "behauptung", aussage: "Die Netze sind voll.", quote: "Der Strom kommt gar nicht ins Netz.", participant: "p21", sender: "Privatperson", source: null },
-      { id: "m4", node: "fact", stance: 1, richtung: "stuetzt", schritt: "lage", frage: "lage", beleg: "messdaten", aussage: "Die Netze sind ausgelegt.", quote: "6,5 Kilowatt je Wohneinheit.", participant: null, sender: "Stadtwerke", source: null },
-      { id: "m5", node: "speicher", stance: 1, richtung: "stuetzt", schritt: "wirkung", frage: "wirkung", beleg: "keine", aussage: "Speicher helfen.", quote: "Mein Nachbar Herr X in der Y-Straße hat einen Speicher.", participant: "p02", sender: "Privatperson", source: null, personal: true },
+      { id: "m1", node: "frist", stance: 1, richtung: "stuetzt", schritt: "ziel", frage: "alternativen", beleg: "keine", aussage: "Fristen, damit die Pflicht sicher kommt.", quote: "Fristen ja, damit die Pflicht sauber kommt.", participant: "p01", sender: "Privatperson", source: null },
+      { id: "m2", node: "frist", stance: 1, richtung: "greift_an", schritt: "wert", frage: "wertkonflikt", beleg: "keine", aussage: "Fristen so lang, dass sich die Pflicht erledigt.", quote: "Fristen ja, bis sich das Thema erledigt hat.", participant: "p20", sender: "Privatperson", source: null },
+      { id: "m3", node: "fact", stance: -1, richtung: "greift_an", schritt: "lage", frage: "empirie", beleg: "behauptung", aussage: "Die Netze sind voll.", quote: "Der Strom kommt gar nicht ins Netz.", participant: "p21", sender: "Privatperson", source: null },
+      { id: "m4", node: "fact", stance: 1, richtung: "stuetzt", schritt: "lage", frage: "empirie", beleg: "messdaten", aussage: "Die Netze sind ausgelegt.", quote: "6,5 Kilowatt je Wohneinheit.", participant: null, sender: "Stadtwerke", source: null },
+      { id: "m5", node: "speicher", stance: 1, richtung: "stuetzt", schritt: "wirkung", frage: "empirie", beleg: "keine", aussage: "Speicher helfen.", quote: "Mein Nachbar Herr X in der Y-Straße hat einen Speicher.", participant: "p02", sender: "Privatperson", source: null, personal: true },
     ],
     votes,
     participants,
@@ -128,15 +128,15 @@ describe("evaluate", () => {
       steps: [
         { key: "lage", label: "So ist die Lage", these: "" },
         { key: "wirkung", label: "Das bewirkt die Maßnahme", these: "" },
-        { key: "weg", label: "So kommen wir ans Ziel", these: "" },
-        { key: "eingriff", label: "Dafür lohnt sich der Eingriff", these: "" },
+        { key: "ziel", label: "So kommen wir ans Ziel", these: "" },
+        { key: "wert", label: "Dafür lohnt sich der Eingriff", these: "" },
       ],
       questions: [
-        { key: "lage", label: "Stimmt die Lage so?", steps: ["lage"] },
-        { key: "wirkung", label: "Bewirkt die Maßnahme, was sie soll?", steps: ["wirkung"] },
-        { key: "weg", label: "Gibt es einen besseren Weg?", steps: ["weg"] },
-        { key: "nebenfolgen", label: "Sind die Nebenfolgen tragbar?", steps: ["lage", "eingriff"] },
-        { key: "wert", label: "Ist das Ziel den Eingriff wert?", steps: ["eingriff"] },
+        { key: "empirie", label: "Die Tatsachen sind anders", steps: ["lage", "wirkung", "ziel"] },
+        { key: "machbarkeit", label: "Es lässt sich nicht umsetzen", steps: ["wirkung"] },
+        { key: "alternativen", label: "Es geht auch anders", steps: ["ziel"] },
+        { key: "zielkonflikt", label: "Ein anderer Wert leidet darunter", steps: ["wirkung", "wert"] },
+        { key: "wertkonflikt", label: "Das ist es nicht wert", steps: ["wert"] },
       ],
     },
     params: { bridgeThreshold: 0.6, minParticipants: 6 },
@@ -150,23 +150,23 @@ describe("evaluate", () => {
     // The town's premises carry their question (as the skeleton writes them).
     const withQuestions = evaluate({
       ...input,
-      nodes: nodes.map((n) => (n.id === "value" ? { ...n, frage: "wert" } : n.id === "fact" ? { ...n, frage: "lage" } : n)),
+      nodes: nodes.map((n) => (n.id === "value" ? { ...n, frage: "wertkonflikt" } : n.id === "fact" ? { ...n, frage: "empirie" } : n)),
     });
     const get = (id: string) => withQuestions.statements.find((s) => s.id === id)!;
     it("a premise attacked on its step and question is not 'unattacked'", () => {
-      // "Die Mehrkosten sind zumutbar" (eingriff/wert) has an attack statement on eingriff/wert.
+      // "Die Mehrkosten sind zumutbar" (wert/wertkonflikt) has an attack statement on wert/wertkonflikt.
       expect(withQuestions.gaps.unattacked).not.toContain(get("value").nr);
     });
     it("an objection the town answered is not 'without answer'", () => {
-      expect(withQuestions.gaps.oneSided.find((g) => g.step === "eingriff" && g.question === "wert" && g.direction === "greift_an")).toBeUndefined();
+      expect(withQuestions.gaps.oneSided.find((g) => g.step === "wert" && g.question === "wertkonflikt" && g.direction === "greift_an")).toBeUndefined();
     });
     it("a contradicted premise is neither unattacked nor one-sided", () => {
       expect(withQuestions.gaps.unattacked).not.toContain(get("fact").nr);
-      expect(withQuestions.gaps.oneSided.find((g) => g.step === "lage" && g.question === "lage")).toBeUndefined();
+      expect(withQuestions.gaps.oneSided.find((g) => g.step === "lage" && g.question === "empirie")).toBeUndefined();
     });
     it("support with no objection at all is one-sided, and a question nobody touched is unasked", () => {
-      expect(withQuestions.gaps.oneSided.find((g) => g.step === "wirkung" && g.question === "wirkung")?.direction).toBe("stuetzt");
-      expect(withQuestions.gaps.unasked.some((g) => g.question === "nebenfolgen")).toBe(true);
+      expect(withQuestions.gaps.oneSided.find((g) => g.step === "wirkung" && g.question === "empirie")?.direction).toBe("stuetzt");
+      expect(withQuestions.gaps.unasked.some((g) => g.question === "zielkonflikt")).toBe(true);
     });
   });
 
@@ -279,11 +279,11 @@ describe("evaluate", () => {
       expect(countLine(of("root"))).toBe("3 von 4 stimmen zu und 1 lehnt ab.");
     });
     it("keeps each statement's place in the steps, so the unasked questions are right", () => {
-      expect(of("skill").entries.map((e) => [e.step, e.role])).toEqual([["weg", "greift_an"]]);
+      expect(of("skill").entries.map((e) => [e.step, e.role])).toEqual([["ziel", "greift_an"]]);
       expect(of("fact").entries.map((e) => e.role)).toEqual(["stuetzt", "greift_an"]);
-      const eingriff = few.steps.find((s) => s.key === "eingriff")!;
+      const eingriff = few.steps.find((s) => s.key === "wert")!;
       expect(eingriff.attacks).toBe(1);
-      expect(eingriff.unasked).toEqual(["nebenfolgen"]);
+      expect(eingriff.unasked).toEqual(["zielkonflikt"]);
     });
     it("writes a report without camps or verdicts", () => {
       const ss = conclusions(few, null, { town: "Musterstadt", measure: "X", questions: input.context.questions, fictional: false, editorialMode: "mensch", resultVersion: 1 });
@@ -310,9 +310,9 @@ describe("evaluate", () => {
   });
   it("judges the steps: the value step falls, the way wobbles, the situation holds", () => {
     const v = Object.fromEntries(r.steps.map((s) => [s.key, s.verdict]));
-    expect(v).toEqual({ lage: "haelt", wirkung: "haelt", weg: "wackelt", eingriff: "faellt" });
+    expect(v).toEqual({ lage: "haelt", wirkung: "haelt", ziel: "wackelt", wert: "faellt" });
     expect(by("fact").entries.find((e) => e.role === "greift_an")?.status).toBe("abgewehrt");
-    expect(by("frist").entries.find((e) => e.status === "verdeckt")?.step).toBe("eingriff");
+    expect(by("frist").entries.find((e) => e.status === "verdeckt")?.step).toBe("wert");
   });
   it("diagnoses a clear value conflict with the value statements as its core", () => {
     expect(r.diagnoses[0]?.art).toBe("wertkonflikt");
@@ -354,12 +354,12 @@ describe("three camps", () => {
   // A (10) and C (6) want the measure, B (8) does not; A and B share the design question, B and C reject the value.
   const nodes: NodeIn[] = [
     { id: "root", ord: 1, text: "Die Stadt soll X tun.", typ: "W", rolle: "schluss", schritt: null, frage: null, richtung: null, version: 1 },
-    { id: "fact", ord: 2, text: "Die Netze haben Reserven.", typ: "T", rolle: "praemisse", schritt: "lage", frage: "lage", richtung: "stuetzt", version: 1 },
-    { id: "value", ord: 3, text: "Die Mehrkosten sind zumutbar.", typ: "W", rolle: "praemisse", schritt: "eingriff", frage: "wert", richtung: "stuetzt", version: 1 },
-    { id: "attack", ord: 4, text: "Die Mehrkosten sind für Familien nicht tragbar.", typ: "W", rolle: "beitrag", schritt: "eingriff", frage: "wert", richtung: "greift_an", version: 1 },
-    { id: "design", ord: 5, text: "Die Pflicht gilt erst ab 2028.", typ: "verfahren", rolle: "beitrag", schritt: "weg", frage: "weg", richtung: "stuetzt", version: 1 },
-    { id: "split", ord: 6, text: "Speicher senken die Kosten.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "wirkung", richtung: "stuetzt", version: 1 },
-    { id: "shared", ord: 7, text: "Solarstrom senkt die Betriebskosten.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "wirkung", richtung: "stuetzt", version: 1 },
+    { id: "fact", ord: 2, text: "Die Netze haben Reserven.", typ: "T", rolle: "praemisse", schritt: "lage", frage: "empirie", richtung: "stuetzt", version: 1 },
+    { id: "value", ord: 3, text: "Die Mehrkosten sind zumutbar.", typ: "W", rolle: "praemisse", schritt: "wert", frage: "wertkonflikt", richtung: "stuetzt", version: 1 },
+    { id: "attack", ord: 4, text: "Die Mehrkosten sind für Familien nicht tragbar.", typ: "W", rolle: "beitrag", schritt: "wert", frage: "wertkonflikt", richtung: "greift_an", version: 1 },
+    { id: "design", ord: 5, text: "Die Pflicht gilt erst ab 2028.", typ: "verfahren", rolle: "beitrag", schritt: "ziel", frage: "alternativen", richtung: "stuetzt", version: 1 },
+    { id: "split", ord: 6, text: "Speicher senken die Kosten.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "empirie", richtung: "stuetzt", version: 1 },
+    { id: "shared", ord: 7, text: "Solarstrom senkt die Betriebskosten.", typ: "T", rolle: "beitrag", schritt: "wirkung", frage: "empirie", richtung: "stuetzt", version: 1 },
   ];
   const sides: Record<string, -1 | 0 | 1>[] = [
     { root: 1, fact: 1, value: 1, attack: -1, design: 1, split: 1, shared: 1 },
@@ -379,14 +379,13 @@ describe("three camps", () => {
   const steps = [
     { key: "lage" as const, label: "So ist die Lage", these: "" },
     { key: "wirkung" as const, label: "Das bewirkt die Maßnahme", these: "" },
-    { key: "weg" as const, label: "So kommen wir ans Ziel", these: "" },
-    { key: "eingriff" as const, label: "Dafür lohnt sich der Eingriff", these: "" },
+    { key: "ziel" as const, label: "So kommen wir ans Ziel", these: "" },
+    { key: "wert" as const, label: "Dafür lohnt sich der Eingriff", these: "" },
   ];
   const questions = [
-    { key: "lage", label: "Stimmt die Lage so?", steps: ["lage" as const] },
-    { key: "wirkung", label: "Bewirkt die Maßnahme, was sie soll?", steps: ["wirkung" as const] },
-    { key: "weg", label: "Gibt es einen besseren Weg?", steps: ["weg" as const] },
-    { key: "wert", label: "Ist das Ziel den Eingriff wert?", steps: ["eingriff" as const] },
+    { key: "empirie", label: "Die Tatsachen sind anders", steps: ["lage" as const, "wirkung" as const] },
+    { key: "alternativen", label: "Es geht auch anders", steps: ["ziel" as const] },
+    { key: "wertkonflikt", label: "Das ist es nicht wert", steps: ["wert" as const] },
   ];
   const input3: EvaluateInput = {
     nodes,
@@ -449,7 +448,7 @@ describe("three camps", () => {
       stance,
       richtung: "stuetzt",
       schritt: "wirkung",
-      frage: "wirkung",
+      frage: "empirie",
       beleg,
       aussage: "Speicher senken die Kosten.",
       quote: "Speicher senken die Kosten.",

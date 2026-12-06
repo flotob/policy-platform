@@ -290,8 +290,8 @@ export function stepText(step: StepOut, r: Ergebnis): string {
 const TENOR_STEP: Record<string, { held: string; shaky: string; falls: string }> = {
   lage: { held: "zur Lage", shaky: "bei der Lage", falls: "welches Gewicht die Lage hat" },
   wirkung: { held: "zur Wirkung", shaky: "bei der Wirkung", falls: "welches Gewicht die Wirkung hat" },
-  weg: { held: "zum gewählten Weg", shaky: "beim gewählten Weg", falls: "ob der gewählte Weg der richtige ist" },
-  eingriff: { held: "zur Abwägung von Last und Nutzen", shaky: "bei der Abwägung von Last und Nutzen", falls: "ob sich der Eingriff lohnt" },
+  ziel: { held: "zum Weg ans Ziel", shaky: "beim Weg ans Ziel", falls: "ob die Maßnahme der richtige Weg zum Ziel ist" },
+  wert: { held: "zur Abwägung von Last und Nutzen", shaky: "bei der Abwägung von Last und Nutzen", falls: "ob sich der Eingriff lohnt" },
 };
 export function tenorText(r: Ergebnis): string[] {
   const of = (v: Verdict) => r.steps.filter((s) => s.verdict === v);

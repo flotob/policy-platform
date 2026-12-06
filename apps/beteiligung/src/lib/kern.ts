@@ -17,8 +17,8 @@ export function kernCampaign(c: Campaign, town: string): KernCampaign {
       question: c.question,
       measure: c.measure,
       justification: c.justification,
-      steps: STEPS.map((s) => ({ key: s.key, label: s.label, these: c.steps[s.key] ?? "" })),
-      questions: QUESTIONS.map((q) => ({ key: q.key, label: q.label, steps: q.steps })),
+      steps: STEPS.map((s) => ({ key: s.key, label: s.label, hint: s.hint, these: c.steps[s.key] ?? "" })),
+      questions: QUESTIONS.map((q) => ({ key: q.key, label: q.label, hint: q.hint, steps: q.steps })),
     },
     params: { matchThreshold: c.params.matchThreshold, sampleRate: c.params.sampleRate, editorialMode: c.params.editorialMode },
   };

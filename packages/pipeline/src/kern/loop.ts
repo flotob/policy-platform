@@ -43,6 +43,7 @@ import {
   type QuestionKey,
   type StepKey,
 } from "./prompts.ts";
+import { expectedTyp, OWN_QUESTION } from "./modell.ts";
 import { KERN_REVIEW_FAMILY, reviewNode, type NodeReview } from "./review.ts";
 import { KERN_SHORT_FAMILY, shortMovesJsonSchema, shortMovesOutput, shortPrompt } from "./short.ts";
 import { readScan } from "./ocr.ts";
@@ -69,8 +70,6 @@ export interface KernDeps {
 
 type Row = Record<string, unknown>;
 
-/** The question a step's own supporting claims answer. */
-const OWN_QUESTION: Record<StepKey, QuestionKey> = { lage: "lage", wirkung: "wirkung", weg: "weg", eingriff: "wert" };
 
 /** What the town wrote, as a fingerprint: a changed justification makes the skeleton stale. */
 export function justificationHash(c: KernContext): string {
@@ -180,7 +179,8 @@ export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<
         label: p.label,
         typ: p.typ,
         schritt: p.schritt,
-        frage: OWN_QUESTION[p.schritt],
+        // The question the premise answers, if the model picked one that fits its step.
+        frage: QUESTION_FITS(c.context, p.frage, p.schritt) ? p.frage : OWN_QUESTION[p.schritt],
         richtung: "stuetzt",
         einwand: null,
       });
@@ -217,8 +217,9 @@ export function checkFields(c: KernContext, z: MoveOutput): { fields: MoveOutput
     flags.push("frage_passt_nicht");
     f.frage = OWN_QUESTION[f.schritt];
   }
-  // The label follows from the question: facts settle "Lage", "Wirkung", "Weg"; values settle "Wert".
-  const expected = f.frage === "wert" ? "W" : f.frage === "nebenfolgen" ? (f.schritt === "eingriff" ? "W" : "T") : "T";
+  // The label follows from the question: Empirie, Machbarkeit and Alternativen are facts, Wertkonflikt a value,
+  // Zielkonflikt a fact under "wirkung" (what it costs) and a value under "wert" (whether that is acceptable).
+  const expected = expectedTyp(f.frage, f.schritt);
   if (f.typ !== "verfahren" && f.typ !== expected) flags.push("etikett_pruefen");
   if (f.richtung === "stuetzt") f.einwand = null;
   else if (!f.einwand) f.einwand = f.kern;

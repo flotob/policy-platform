@@ -7,7 +7,7 @@
  * says so. Deterministic (seeded).
  *
  * Usage (from apps/beteiligung):
- *   set -a && source .env.local && set +a && tsx scripts/simulate.mts [--participants 300] [--remove] [--top-up]
+ *   set -a && source .env.local && set +a && tsx scripts/simulate.mts [--participants 300] [--remove] [--top-up] [--verfahren <slug>]
  *
  *   --top-up  keep the simulated people, let them vote on statements none of them has voted on
  *             yet (new points from door 2) — needed once simulated citizens have sent their own points
@@ -75,12 +75,16 @@ async function campOf(p: { id: string; source_ref: string }): Promise<0 | 1> {
   return Number(r.rows[0].s) >= 0 ? 0 : 1;
 }
 
+// A test copy of the demo in Musterstadt (seed-demo --slug): --verfahren <slug>. Fictional procedures only.
+const vi = process.argv.indexOf("--verfahren");
+const verfahren = vi > 0 ? process.argv[vi + 1]! : "solarpflicht";
+
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
 try {
   const c = (
     await db.query(`SELECT c.id, c.tenant_id, c.consultation_id FROM campaigns c JOIN tenants t ON t.id = c.tenant_id
-                    WHERE t.slug = 'musterstadt' AND c.slug = 'solarpflicht' AND c.fictional`)
+                    WHERE t.slug = 'musterstadt' AND c.slug = $1 AND c.fictional`, [verfahren])
   ).rows[0];
   if (!c) throw new Error("no fictional demo campaign");
   await db.query("BEGIN");

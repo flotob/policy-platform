@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const STEPS = [
   {
     title: "Maßnahme einstellen",
-    text: "Sie beschreiben, was die Stadt vorhat, und begründen es: wie die Lage ist, was die Maßnahme bewirkt, warum der Weg der richtige ist und warum sich der Eingriff lohnt. Vorhandene Stellungnahmen laden Sie dazu.",
+    text: "Sie beschreiben, was die Stadt vorhat, und begründen es: wie die Lage ist, was die Maßnahme bewirkt, wie sie dem Ziel dient und warum sich der Eingriff lohnt. Vorhandene Stellungnahmen laden Sie dazu.",
   },
   {
     title: "Punkte vorbereiten",

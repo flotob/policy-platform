@@ -272,7 +272,7 @@ export async function openingCheck(consultationId: string) {
   const skeletonOpen = count((x) => x.rolle !== "beitrag" && x.status === "draft");
   const skeletonReleased = count((x) => x.rolle === "praemisse" && x.status === "released");
   const rootReleased = count((x) => x.rolle === "schluss" && x.status === "released") > 0;
-  const stepsCovered = (["lage", "wirkung", "weg", "eingriff"] as const).filter((s) =>
+  const stepsCovered = (["lage", "wirkung", "ziel", "wert"] as const).filter((s) =>
     r.some((x) => x.schritt === s && x.status === "released" && x.rolle === "praemisse"),
   ).length;
   const released = count((x) => x.status === "released");

@@ -25,8 +25,8 @@ export function NodeEditor({
   const [schritt, setSchritt] = useState(node.schritt ?? "lage");
   const [richtung, setRichtung] = useState(node.richtung ?? "stuetzt");
   const questions = QUESTIONS.filter((q) => (q.steps as readonly string[]).includes(schritt));
-  const [frage, setFrage] = useState(node.frage ?? questions[0]?.key ?? "lage");
-  const frageOk = questions.some((q) => q.key === frage) ? frage : (questions[0]?.key ?? "lage");
+  const [frage, setFrage] = useState<string>(node.frage ?? questions[0]?.key ?? "empirie");
+  const frageOk = questions.some((q) => q.key === frage) ? frage : (questions[0]?.key ?? "empirie");
   const isRoot = node.rolle === "schluss";
   const isPremise = node.rolle === "praemisse";
 
