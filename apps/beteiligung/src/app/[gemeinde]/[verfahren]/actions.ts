@@ -44,10 +44,11 @@ async function open(gemeinde: string, verfahren: string) {
 export async function startWithCode(gemeinde: string, verfahren: string, _prev: DoorState, form: FormData): Promise<DoorState> {
   const { c, base } = await open(gemeinde, verfahren);
   const code = field(form, "code");
+  const neu = field(form, "neu");
   try {
-    if (c.params.access === "einladung") await ensureParticipant(c, code);
+    if (c.params.access === "einladung") await ensureParticipant(c, code, neu);
     else {
-      const p = await ensureParticipant(c);
+      const p = await ensureParticipant(c, undefined, neu);
       const r = await redeemCode(c, p.id, code);
       if (r === "unbekannt") return { error: "Diesen Code kennen wir nicht, oder er wurde schon benutzt. Mitmachen können Sie trotzdem.", values: { code } };
       if (r === "schon") redirect(`${base}/abstimmen?${noticeQuery("Sie nehmen in diesem Browser schon mit einem Code teil.")}`);

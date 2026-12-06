@@ -82,6 +82,19 @@ async function lockMove(tx: Exec, tenantId: string, moveId: string, consultation
   return move;
 }
 
+/**
+ * The town's editorial mode as it stands now, read under a share lock on its procedure (a mode change waits for
+ * this decision, or this decision sees the new mode): in "zwei" a release or change needs the second person's
+ * step, and the machine decides only in "ki" (Codex review). Consultations without a procedure have no mode.
+ */
+async function guardMode(tx: Exec, consultationId: string, a: { actor: string; second?: boolean }) {
+  const r = await tx.execute(sql`SELECT params->>'editorialMode' AS mode FROM campaigns WHERE consultation_id = ${consultationId} FOR SHARE`);
+  const mode = (r.rows[0] as Row | undefined)?.mode as string | undefined;
+  if (!mode) return;
+  if (mode === "zwei" && !a.second) throw new DecisionError("Hier geben jetzt zwei Personen frei: Ihre Freigabe zählt als erste, sobald Sie sie noch einmal abschicken.");
+  if (a.actor.startsWith("ki") && mode !== "ki") throw new DecisionError("Die Maschine entscheidet in diesem Verfahren nicht mehr selbst.");
+}
+
 const fieldsOf = (r: Row): NodeFields => ({
   text: r.text as string,
   label: r.label as string,
@@ -104,10 +117,14 @@ async function dropIfEmpty(tx: Exec, tenantId: string, nodeId: string | null, ac
 }
 
 /** Z7/A2: release a node (with the editors' wording); its waiting moves now belong to it. */
-export async function releaseNode(db: Db, a: { tenantId: string; consultationId?: string; nodeId: string; actor: string; edits?: Partial<NodeFields> }) {
+export async function releaseNode(
+  db: Db,
+  a: { tenantId: string; consultationId?: string; nodeId: string; actor: string; edits?: Partial<NodeFields>; /** mode "zwei": the second person's step */ second?: boolean },
+) {
   await db.transaction(async (tx) => {
     const node = await lockNode(tx, a.tenantId, a.nodeId, a.consultationId);
     if (node.status !== "draft") throw new DecisionError("Über diesen Punkt ist schon entschieden.");
+    await guardMode(tx, node.consultation_id as string, a);
     const f = { ...fieldsOf(node), ...(a.edits ?? {}) };
     if (f.text.trim().length < 8) throw new DecisionError("Die Aussage ist zu kurz.");
     await tx.execute(sql`
@@ -137,10 +154,14 @@ export async function releaseNode(db: Db, a: { tenantId: string; consultationId?
  * changed wording is a new version (A2): votes stay with the wording they
  * were cast on, and everyone is asked again.
  */
-export async function editNode(db: Db, a: { tenantId: string; consultationId?: string; nodeId: string; actor: string; edits: Partial<NodeFields>; newVersion?: boolean }) {
+export async function editNode(
+  db: Db,
+  a: { tenantId: string; consultationId?: string; nodeId: string; actor: string; edits: Partial<NodeFields>; newVersion?: boolean; second?: boolean },
+) {
   await db.transaction(async (tx) => {
     const node = await lockNode(tx, a.tenantId, a.nodeId, a.consultationId);
     if (node.status !== "released") throw new DecisionError("Nur freigegebene Punkte lassen sich hier ändern.");
+    await guardMode(tx, node.consultation_id as string, a);
     const before = fieldsOf(node);
     const f = { ...before, ...a.edits };
     if (f.text.trim().length < 8) throw new DecisionError("Die Aussage ist zu kurz.");
@@ -216,20 +237,20 @@ export async function confirmMove(db: Db, a: { tenantId: string; consultationId?
   await db.transaction(async (tx) => {
     const move = await lockMove(tx, a.tenantId, a.moveId, a.consultationId);
     const decision = move.decision as Row | null;
-    if (move.sample && move.state !== "vorgelegt") {
-      // Z9: the spot check passed.
-      await tx.execute(sql`
-        UPDATE moves SET decision = ${JSON.stringify({ ...(decision ?? {}), geprueft: a.actor, geprueftAt: new Date().toISOString() })}
-        WHERE id = ${a.moveId}`);
-      await audit(tx, { tenantId: a.tenantId, actor: a.actor, action: "kern.move.sample_ok", subjectKind: "move", subjectId: a.moveId });
-      return;
-    }
     // R2: the label objection is answered (the label stays or the editors changed it on the point); the vote stayed all along.
     if (move.state === "verknuepft" && (decision?.etikett_offen as boolean | undefined)) {
       const { etikett_offen: _, ...rest } = decision ?? {};
       await tx.execute(sql`
         UPDATE moves SET decision = ${JSON.stringify({ ...rest, etikett_geprueft: a.actor, etikett_geprueftAt: new Date().toISOString() })} WHERE id = ${a.moveId}`);
       await audit(tx, { tenantId: a.tenantId, actor: a.actor, action: "kern.move.label_checked", subjectKind: "move", subjectId: a.moveId });
+      return;
+    }
+    if (move.sample && move.state !== "vorgelegt") {
+      // Z9: the spot check passed.
+      await tx.execute(sql`
+        UPDATE moves SET decision = ${JSON.stringify({ ...(decision ?? {}), geprueft: a.actor, geprueftAt: new Date().toISOString() })}
+        WHERE id = ${a.moveId}`);
+      await audit(tx, { tenantId: a.tenantId, actor: a.actor, action: "kern.move.sample_ok", subjectKind: "move", subjectId: a.moveId });
       return;
     }
     if (move.state !== "vorgelegt" || !move.map_point_id) throw new DecisionError("Über diesen Beitrag ist schon entschieden.");

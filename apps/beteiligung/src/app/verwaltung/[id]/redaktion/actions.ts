@@ -19,6 +19,7 @@ import { redirect } from "next/navigation";
 
 import { getCampaign } from "@/lib/campaigns";
 import { getDb } from "@/lib/db";
+import { enqueue } from "@/lib/kern";
 import { QUESTIONS, STEPS } from "@/lib/params";
 import { decideReport } from "@/lib/meldungen";
 import { getNode, skeletonRecommended } from "@/lib/redaktion";
@@ -62,8 +63,14 @@ async function decide(x: Ctx, back: string, run: () => Promise<unknown>, next?: 
     throw e;
   }
   await syncDerivedVotes(x.db, x.campaign.consultationId);
+  await queueLeichtIfNeeded(x);
   revalidatePath(x.base.replace(/\/redaktion$/, ""), "layout");
   redirect(next ?? x.base);
+}
+
+/** T3: statements released or reworded under vote get their version in Leichte Sprache (the job skips the rest). */
+async function queueLeichtIfNeeded(x: Ctx) {
+  if (x.campaign.params.leichteSprache && x.campaign.state === "offen") await enqueue(x.campaign.tenantId, x.campaign.id, "leicht");
 }
 
 const field = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -107,7 +114,7 @@ export async function releaseNodeAction(id: string, nodeId: string, form: FormDa
   // Mode "zwei": the first person's release waits for a second, different person with the same wording.
   if (campaign.params.editorialMode === "zwei" && node.status === "draft") {
     const s = await zweiStep(x, back, () =>
-      secondStep(nodeId, actor, "freigabe", edits, (tx) => releaseNode(tx, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits })),
+      secondStep(nodeId, actor, "freigabe", edits, (tx) => releaseNode(tx, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits, second: true })),
     );
     if (s.step !== "zweite") {
       await log(x, "kern.node.release_first", nodeId, { step: s.step, edits });
@@ -115,6 +122,7 @@ export async function releaseNodeAction(id: string, nodeId: string, form: FormDa
       redirect(`${base}?${back}&zwei=${s.step === "erste" ? "erste" : s.step === "gegenvorschlag" ? "gegen" : "selbst"}`);
     }
     await syncDerivedVotes(db, campaign.consultationId);
+    await queueLeichtIfNeeded(x);
     revalidatePath(`/verwaltung/${id}`, "layout");
     redirect(base);
   }
@@ -162,7 +170,7 @@ export async function editNodeAction(id: string, nodeId: string, form: FormData)
   if (campaign.params.editorialMode === "zwei" && node.status === "released") {
     const s = await zweiStep({ ...x, base }, `bearbeiten=${nodeId}`, () =>
       secondStep(nodeId, actor, "aenderung", edits, (tx) =>
-        editNode(tx, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits, newVersion: campaign.state === "offen" }),
+        editNode(tx, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits, newVersion: campaign.state === "offen", second: true }),
       ),
     );
     if (s.step !== "zweite") {
@@ -171,6 +179,7 @@ export async function editNodeAction(id: string, nodeId: string, form: FormData)
       redirect(`${base}?fehler=${encodeURIComponent(s.message)}#p-${nodeId}`);
     }
     await syncDerivedVotes(db, campaign.consultationId);
+    await queueLeichtIfNeeded(x);
     revalidatePath(`/verwaltung/${id}`, "layout");
     redirect(`${base}#p-${nodeId}`);
   }
@@ -269,10 +278,13 @@ export async function releaseLeichtAction(id: string, nodeId: string, form: Form
   const x = await ctx(id);
   const text = field(form, "leicht").slice(0, 400);
   if (text.length >= 5) {
+    // Only for the wording it was written for: a statement changed meanwhile keeps none (Codex review).
     const r = await x.db.execute(sql`
       UPDATE map_points SET leicht = ${text}, leicht_status = 'frei'
-      WHERE id = ${nodeId} AND consultation_id = ${x.campaign.consultationId} AND status = 'released' RETURNING id`);
+      WHERE id = ${nodeId} AND consultation_id = ${x.campaign.consultationId} AND status = 'released' AND md5(text) = ${field(form, "fuer")}
+      RETURNING id`);
     if (r.rows.length) await log(x, "kern.node.leicht", nodeId, { text });
+    else redirect(`/verwaltung/${id}/punkte?fehler=${encodeURIComponent("Die Aussage wurde inzwischen geändert. Die Leichte Sprache wird neu geschrieben.")}#p-${nodeId}`);
   }
   revalidatePath(`/verwaltung/${id}`, "layout");
   redirect(`/verwaltung/${id}/punkte#p-${nodeId}`);

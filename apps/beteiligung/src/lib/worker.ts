@@ -28,7 +28,7 @@ import { forgetUnconfirmed, notifyPending } from "./folgen";
 import { getReport, namingOf } from "./bericht";
 import { getCampaign } from "./campaigns";
 import { getDb } from "./db";
-import { kernCampaign, kernDeps } from "./kern";
+import { enqueue, kernCampaign, kernDeps } from "./kern";
 
 const POLL_MS = 3000;
 /** Jobs running side by side. */
@@ -153,6 +153,8 @@ export async function runJob(job: Row): Promise<void> {
       job.kind === "kurzaussage" ? await decomposeShort(deps, c, job.submission_id as string) : await decomposeFile(deps, c, job.file_id as string);
     const decided = await machineDecides(deps, c);
     if (c.params.editorialMode === "ki") result = { ...(result as object), machine: decided };
+    // T3: what the machine released gets its version in Leichte Sprache.
+    if (decided.released && campaign.params.leichteSprache && campaign.state === "offen") await enqueue(campaign.tenantId, campaign.id, "leicht");
     // Automatic attachments and the machine's decisions count as votes of the senders (assumption 3).
     await syncDerivedVotes(db, c.consultationId);
   }

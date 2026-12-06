@@ -27,7 +27,7 @@ import { saveJudgment } from "../jev-stage.ts";
 import { chunkText } from "../pipeline.ts";
 import { locateQuote } from "../quote-span.ts";
 import { senderKey } from "./absender.ts";
-import { audit, confirmMove, createNode, rejectNode, releaseNode, type NodeFields } from "./decide.ts";
+import { audit, confirmMove, createNode, DecisionError, rejectNode, releaseNode, type NodeFields } from "./decide.ts";
 import { KERN_MATCH_FAMILY, matchMove, route, shortlistNodes, type MatchNode, type MoveMatch, type Route } from "./match.ts";
 import {
   movesJsonSchema,
@@ -808,7 +808,13 @@ export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{
     const review = n.review as NodeReview | null;
     if (!review || review.flags.includes("personal_data") || review.flags.includes(INSTRUCTION_FLAG)) continue;
     if (review.verdict === "release") {
-      await releaseNode(db, { tenantId: c.tenantId, nodeId: n.id as string, actor });
+      try {
+        await releaseNode(db, { tenantId: c.tenantId, nodeId: n.id as string, actor });
+      } catch (e) {
+        // The town switched the mode while this ran (or someone decided first): the rest waits for people.
+        if (e instanceof DecisionError) break;
+        throw e;
+      }
       out.released++;
     } else if (review.verdict === "reject") {
       await rejectNode(db, { tenantId: c.tenantId, nodeId: n.id as string, actor, reason: "kein_argument" });

@@ -176,7 +176,7 @@ export function evidenceText(s: StatementOut): string | null {
   return [d ? `Dafür: ${d}.` : "", g ? `Dagegen: ${g}.` : ""].filter(Boolean).join(" ");
 }
 
-export { MIN_CAMP_VOTES };
+export { isFact, isValue, MIN_CAMP_VOTES };
 
 /** "62 % im Lager „A“, zu wenige Stimmen im Lager „B“": no percentage where a camp hardly voted. */
 export function campShares(s: StatementOut, names: CampNames, field: "agree" | "disagree" = "agree"): string {
@@ -366,10 +366,11 @@ export function overall(r: Ergebnis): { d: Diagnosis | null; core: number[] } {
  */
 export function disputeCounts(r: Ergebnis): { values: number; design: number; facts: number; mediate: number } {
   const own = r.statements.filter((s) => s.rolle !== "schluss");
-  const facts = own.filter((s) => s.category === "klaerbar" && s.profile === "trennt");
+  // R3: a mixed statement the camps are split on counts for its fact part too (the report lists it under klären).
+  const facts = own.filter((s) => (s.category === "klaerbar" && s.profile === "trennt") || (s.category === "streit" && s.typ === "G"));
   return {
     values: own.filter((s) => s.category === "streit" && isValue(s.typ)).length,
-    design: own.filter((s) => s.category === "streit" && s.typ !== "W").length,
+    design: own.filter((s) => s.category === "streit" && s.typ === "verfahren").length,
     facts: facts.length,
     // Of those, the ones where proof stands on one side only: explained, not studied.
     mediate: facts.filter((s) => mediation(s, r.params.bridgeThreshold)).length,

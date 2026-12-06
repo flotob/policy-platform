@@ -162,10 +162,14 @@ export async function lastVotedTyp(participantId: string): Promise<string | null
  * is stored (false) and the deck shows the new wording.
  */
 export async function castVote(c: Campaign, participantId: string, statementId: string, value: -1 | 0 | 1, version?: number): Promise<boolean> {
+  // The procedure must still be open, checked under a share lock on its row: a vote either commits before the
+  // closing's state change (and is counted) or sees the closed state (Codex review: no vote after the cutoff).
   const r = await getDb().execute(sql`
+    WITH offen AS (SELECT id FROM campaigns WHERE id = ${c.id} AND state = 'offen' FOR SHARE)
     INSERT INTO map_point_votes (tenant_id, participant_id, map_point_id, version, value, method)
     SELECT p.tenant_id, ${participantId}, p.id, p.version, ${value}, 'real' FROM map_points p
     WHERE p.id = ${statementId} AND p.consultation_id = ${c.consultationId} AND p.status = 'released'
+      AND EXISTS (SELECT 1 FROM offen)
       AND (${version ?? null}::int IS NULL OR p.version = ${version ?? null}::int)
     ON CONFLICT (participant_id, map_point_id, version) DO UPDATE SET value = excluded.value, method = 'real', created_at = now()
     RETURNING id`);

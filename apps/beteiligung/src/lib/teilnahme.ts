@@ -60,7 +60,12 @@ export async function getParticipant(c: Campaign): Promise<Participant | null> {
 export class ParticipationError extends Error {}
 
 /** In a server action: this browser's participant, created on first use (with an invitation code where the town asks for one). */
-export async function ensureParticipant(c: Campaign, invite?: string): Promise<Participant> {
+export async function ensureParticipant(
+  c: Campaign,
+  invite?: string,
+  /** A token the page issued with its form: the same form sent twice (two tabs, no script) is one person. */
+  fresh?: string,
+): Promise<Participant> {
   const existing = await getParticipant(c);
   if (existing) return existing;
   if (c.state !== "offen") throw new ParticipationError("Die Beteiligung ist gerade nicht geöffnet.");
@@ -72,7 +77,7 @@ export async function ensureParticipant(c: Campaign, invite?: string): Promise<P
   if (Number((recent.rows[0] as Row).n) >= LIMITS.participantsPerOriginHour) {
     throw new ParticipationError("Von diesem Anschluss sind in der letzten Stunde sehr viele Teilnahmen gestartet worden. Bitte versuchen Sie es später noch einmal.");
   }
-  const token = randomBytes(24).toString("base64url");
+  const token = fresh && /^[A-Za-z0-9_-]{32}$/.test(fresh) ? fresh : randomBytes(24).toString("base64url");
   const id = await db.transaction(async (tx) => {
     let inviteId: string | null = null;
     let householdId: string | null = null;
@@ -94,7 +99,13 @@ export async function ensureParticipant(c: Campaign, invite?: string): Promise<P
     }
     const p = await tx.execute(sql`
       INSERT INTO participants (tenant_id, consultation_id, source_ref, author_type, language, via, origin_hash)
-      VALUES (${c.tenantId}, ${c.consultationId}, ${`tuer:${hash(token)}`}, 'privat', 'de', 'tuer', ${origin}) RETURNING id, created_at`);
+      VALUES (${c.tenantId}, ${c.consultationId}, ${`tuer:${hash(token)}`}, 'privat', 'de', 'tuer', ${origin})
+      ON CONFLICT (consultation_id, source_ref) DO NOTHING RETURNING id, created_at`);
+    if (!p.rows.length) {
+      // The same form came in twice: the first request made the participant and used the code (Codex review).
+      const same = await tx.execute(sql`SELECT id FROM participants WHERE consultation_id = ${c.consultationId} AND source_ref = ${`tuer:${hash(token)}`}`);
+      return (same.rows[0] as Row).id as string;
+    }
     const pid = (p.rows[0] as Row).id as string;
     if (inviteId) await tx.execute(sql`UPDATE campaign_invites SET participant_id = ${pid}, used_at = now() WHERE id = ${inviteId}`);
     if (householdId) await tx.execute(sql`INSERT INTO campaign_invite_uses (invite_id, participant_id, tenant_id) VALUES (${householdId}, ${pid}, ${c.tenantId})`);

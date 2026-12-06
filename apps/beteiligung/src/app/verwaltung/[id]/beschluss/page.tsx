@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { groupOf } from "@policy/pipeline/kern/text";
+import { groupOf, isFact, TYP_WORDS } from "@policy/pipeline/kern/text";
 
 import { publishedBundle } from "@/lib/bericht";
 import { getDecision } from "@/lib/beschluss";
@@ -31,6 +31,9 @@ const LABEL: Record<string, string> = {
  * the citizen it does not. The town notes how the council handled every statement — every value
  * question and every open fact question at least — and the tracking slips show it.
  */
+/** The shared type words ("Gemischte Frage" for R3's mixed label), "Ausgestaltung" for design questions. */
+const typWord = (typ: string) => (typ === "verfahren" ? "Ausgestaltung" : (TYP_WORDS[typ as keyof typeof TYP_WORDS] ?? "Ausgestaltung"));
+
 export default async function Beschluss({ params }: { params: Promise<{ id: string }> }) {
   const staff = await requireStaff();
   const { id } = await params;
@@ -54,12 +57,12 @@ export default async function Beschluss({ params }: { params: Promise<{ id: stri
         id: s.id,
         nr: s.nr,
         text: s.text,
-        label: r.ready ? `${s.typ === "W" ? "Wertungsfrage" : s.typ === "T" ? "Tatsachenfrage" : "Ausgestaltung"}, ${LABEL[groupOf(s, r.params.bridgeThreshold)] ?? s.category}` : s.typ === "W" ? "Wertungsfrage" : s.typ === "T" ? "Tatsachenfrage" : "Ausgestaltung",
+        label: r.ready ? `${typWord(s.typ)}, ${LABEL[groupOf(s, r.params.bridgeThreshold)] ?? s.category}` : typWord(s.typ),
         outcome: d?.points[s.id]?.outcome ?? "",
         reason: d?.points[s.id]?.reason ?? "",
       } satisfies DecisionItem,
     }));
-  const must = (s: (typeof items)[number]["s"]) => s.category === "streit" || s.category === "warnung" || s.category === "klaerbar" || (s.category === "offen" && s.typ === "T");
+  const must = (s: (typeof items)[number]["s"]) => s.category === "streit" || s.category === "warnung" || s.category === "klaerbar" || (s.category === "offen" && isFact(s.typ));
   const groups = r.ready
     ? [
         {

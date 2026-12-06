@@ -20,10 +20,24 @@ function Submit({ children, pending }: { children: string; pending: string }) {
 }
 
 /** The code from a letter: opens the participation (access "einladung") or marks it as invited by lot. */
-export function CodeForm({ gemeinde, verfahren, code = "", drawn = false }: { gemeinde: string; verfahren: string; code?: string; drawn?: boolean }) {
+export function CodeForm({
+  gemeinde,
+  verfahren,
+  code = "",
+  drawn = false,
+  neu,
+}: {
+  gemeinde: string;
+  verfahren: string;
+  code?: string;
+  drawn?: boolean;
+  /** Issued by the page: the same form sent twice counts as one person. */
+  neu?: string;
+}) {
   const [state, action] = useActionState<DoorState, FormData>(startWithCode.bind(null, gemeinde, verfahren), {});
   return (
     <form action={action} className="door-form">
+      {neu ? <input type="hidden" name="neu" value={neu} /> : null}
       <div className="field">
         <label htmlFor="code">{drawn ? "Ihr Code aus dem Brief" : "Ihr Einladungscode"}</label>
         <input id="code" name="code" className="input code-input" defaultValue={state.values?.code ?? code} autoComplete="off" placeholder="ABCD-2345" required />

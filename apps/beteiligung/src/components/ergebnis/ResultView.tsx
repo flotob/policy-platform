@@ -14,6 +14,7 @@ import {
   groupWords,
   type Group,
   headline,
+  isFact,
   pct,
   pillOf,
   readingOf,
@@ -565,7 +566,8 @@ export function ResultView(props: ResultViewProps) {
         })}
       </div>
     ) : null;
-  const ev = cur.typ === "T" ? evidenceText(cur) : null;
+  // Evidence counts at fact questions, and at the fact part of a mixed one (R3).
+  const ev = isFact(cur.typ) ? evidenceText(cur) : null;
   const checks = small ? [] : checkLines(cur, r, names);
   const reading = readingOf(cur, r, names);
   const idx = r.statements.indexOf(cur);

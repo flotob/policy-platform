@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readNotice } from "@/lib/notice";
@@ -154,7 +155,7 @@ export default async function Einstieg({
               </button>
             </>
           ) : needsCode || (letterCode && !me) ? (
-            <CodeForm gemeinde={c.tenant.slug} verfahren={c.slug} code={letterCode} drawn={!!letterCode} />
+            <CodeForm gemeinde={c.tenant.slug} verfahren={c.slug} code={letterCode} drawn={!!letterCode} neu={randomBytes(24).toString("base64url")} />
           ) : (
             <>
               {end ? <p className="pub-when">Die Beteiligung läuft bis {end}.</p> : null}
@@ -178,7 +179,7 @@ export default async function Einstieg({
               <summary>
                 {codes.households ? "Sie haben einen Code von der Stadt, per Brief oder auf dem Abfallkalender?" : "Sie haben einen Brief mit Code bekommen?"}
               </summary>
-              <CodeForm gemeinde={c.tenant.slug} verfahren={c.slug} drawn />
+              <CodeForm gemeinde={c.tenant.slug} verfahren={c.slug} drawn neu={randomBytes(24).toString("base64url")} />
             </details>
           ) : null}
         </aside>

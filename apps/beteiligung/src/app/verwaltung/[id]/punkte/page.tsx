@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -67,6 +68,7 @@ export default async function Punkte({ params, searchParams }: { params: Promise
           </summary>
           {canEdit ? (
             <form action={releaseLeichtAction.bind(null, id, n.id)} className="pt-leicht-form">
+              <input type="hidden" name="fuer" value={createHash("md5").update(n.text, "utf8").digest("hex")} />
               <textarea name="leicht" className="textarea" rows={3} defaultValue={n.leicht} maxLength={400} />
               <button type="submit" className="btn btn-quiet btn-small">
                 {n.leichtStatus === "entwurf" ? "Freigeben" : "Speichern"}

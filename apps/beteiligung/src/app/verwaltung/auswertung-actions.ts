@@ -49,11 +49,14 @@ export async function closeParticipation(id: string): Promise<void> {
   if (!(await liveResult(c)).participation.voters) redirect(`/verwaltung/${id}/auswertung?fehler=leer`);
   // Close first, so no vote slips in between the evaluation and the state change — and only once: a
   // double click must not store two results.
-  const closed = await getDb().execute(sql`UPDATE campaigns SET state = 'auswertung', updated_at = now() WHERE id = ${c.id} AND state = 'offen' RETURNING id`);
+  const closed = await getDb().execute(
+    sql`UPDATE campaigns SET state = 'auswertung', updated_at = now() WHERE id = ${c.id} AND state = 'offen' RETURNING params`,
+  );
   if (!closed.rows.length) redirect(`/verwaltung/${id}/auswertung`);
-  // Evaluated with the settings as they stood at the state change (a brake pulled meanwhile counts; Codex review).
-  const atClose = (await load(id, staff)) as typeof c;
-  const saved = await saveResult(atClose, `user:${staff.user.id}`);
+  // Evaluated with the settings exactly as they stood at the state change: a brake pulled meanwhile counts, a
+  // settings save after it does not (Codex review).
+  const params = (closed.rows[0] as { params: typeof c.params }).params;
+  const saved = await saveResult({ ...c, state: "auswertung", params: { ...c.params, ...params } }, `user:${staff.user.id}`);
   await audit(staff, "campaign.state", "campaign", c.id, { from: "offen", to: "auswertung", result: saved.id, version: saved.version, matrix: saved.result.matrixHash });
   if (saved.result.ready) await enqueue(c.tenantId, c.id, "lagernamen", null, null, { resultId: saved.id });
   refresh(id);

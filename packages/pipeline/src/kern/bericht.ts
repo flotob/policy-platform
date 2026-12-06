@@ -328,7 +328,7 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
     },
     {
       section: "rat",
-      items: own.filter((x) => x.category === "streit" && x.typ !== "W"),
+      items: own.filter((x) => x.category === "streit" && x.typ === "verfahren"),
       lead: (n) => `${n === 1 ? "Eine Frage der Ausgestaltung trennt" : `${cap(num(n))} Fragen der Ausgestaltung trennen`} die Lager. Der Rat kann sie im Beschluss regeln.`,
     },
     {

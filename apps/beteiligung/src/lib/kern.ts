@@ -57,7 +57,9 @@ export async function enqueue(
       SELECT 1 FROM campaign_jobs WHERE campaign_id = ${campaignId} AND kind = ${kind}
         AND file_id IS NOT DISTINCT FROM ${fileId}::uuid AND submission_id IS NOT DISTINCT FROM ${submissionId}::uuid
         AND result_id IS NOT DISTINCT FROM ${resultId}::uuid AND report_id IS NOT DISTINCT FROM ${reportId}::uuid
-        AND state IN ('wartet', 'laeuft'))`);
+        -- Leichte Sprache: a job already running may have read the statements before a newer one came in, so
+        -- only a waiting job of its kind makes the request redundant (Codex review).
+        AND (state = 'wartet' OR (state = 'laeuft' AND ${kind} <> 'leicht')))`);
 }
 
 /** The points under vote, as the door-2 check compares against them. */
