@@ -14,6 +14,7 @@ import { evaluate, upgradeErgebnis, type BelegKey, type Ergebnis, type EvaluateI
 import { townSenders } from "./absender";
 import type { CampNaming } from "./bericht";
 import type { Campaign } from "./campaigns";
+import { PUBLIC_SOURCE } from "./belege";
 import { getDb } from "./db";
 import { QUESTIONS, STEPS } from "./params";
 import { paragraphAround } from "./redaktion";
@@ -33,12 +34,21 @@ export async function saturation(c: Campaign) {
       EXISTS (SELECT 1 FROM moves m JOIN map_points p ON p.id = m.map_point_id
               WHERE m.submission_id = s.id AND m.route IN ('neu', 'praezisierung') AND p.status = 'released'
                 AND p.proposal->>'text' = m.aussage) AS brought_new,
-      EXISTS (SELECT 1 FROM moves m WHERE m.submission_id = s.id AND m.state = 'vorgelegt') AS open
+      EXISTS (SELECT 1 FROM moves m WHERE m.submission_id = s.id AND m.state = 'vorgelegt') AS open,
+      -- Not read yet: the machine still has a job on it.
+      EXISTS (SELECT 1 FROM campaign_jobs j LEFT JOIN campaign_files f ON f.id = j.file_id
+              WHERE (j.submission_id = s.id OR f.submission_id = s.id) AND j.state IN ('wartet', 'laeuft')) AS unread
     FROM submissions s WHERE s.consultation_id = ${c.consultationId} AND s.door IN ('statement', 'document')
     ORDER BY s.created_at`);
-  const inputs = r.map((x) => ({ new: x.brought_new as boolean, open: x.open as boolean, at: new Date(String(x.created_at)) }));
+  const inputs = r.map((x) => ({ new: x.brought_new as boolean, open: x.open as boolean, unread: x.unread as boolean, at: new Date(String(x.created_at)) }));
+  // An input still being read or decided may yet bring something new: it neither extends the quiet run nor
+  // allows the recommendation to close (Codex review 2026-12-07).
   let streak = 0;
-  for (let i = inputs.length - 1; i >= 0 && !inputs[i]!.new; i--) streak++;
+  let pending = 0;
+  for (let i = inputs.length - 1; i >= 0 && !inputs[i]!.new; i--) {
+    if (inputs[i]!.open || inputs[i]!.unread) pending++;
+    else streak++;
+  }
   // How long nothing new has come in: since the last input that brought a point, or since the first input.
   const lastNew = [...inputs].reverse().find((x) => x.new) ?? inputs[0];
   const quietDays = lastNew && streak ? Math.max(0, Math.floor((Date.now() - lastNew.at.getTime()) / 86_400_000)) : 0;
@@ -52,7 +62,8 @@ export async function saturation(c: Campaign) {
     recentNew: lastN.filter((x) => x.new).length,
     open: inputs.filter((x) => x.open).length,
     series: inputs.map((x) => x.new),
-    saturated: streak >= c.params.saturationWindow,
+    pending,
+    saturated: streak >= c.params.saturationWindow && pending === 0,
   };
 }
 
@@ -68,11 +79,10 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
       WHERE consultation_id = ${c.consultationId} AND rolle IS NOT NULL AND status = 'released'`),
     rows(sql`
       SELECT m.id, m.map_point_id, m.stance, m.richtung, m.schritt, m.frage, m.beleg, m.aussage, m.quote, m.span_start, m.span_end, m.flags, m.decided_by,
-             -- The source it cites (B2): a merged entry stands for the one it was folded into; a discarded one is none.
-             (WITH RECURSIVE root(id, next, status) AS (
-                SELECT b.id, b.merged_into, b.status FROM belege b WHERE b.id = m.beleg_id
-                UNION ALL SELECT b.id, b.merged_into, b.status FROM belege b JOIN root r ON b.id = r.next)
-              SELECT id FROM root WHERE next IS NULL AND status <> 'verworfen') AS beleg_root,
+             -- The source it cites (B2): a merged entry stands for the one it was folded into (merges are flat).
+             (SELECT r.id FROM belege b JOIN belege r ON r.id = COALESCE(b.merged_into, b.id) WHERE b.id = m.beleg_id) AS beleg_root,
+             (SELECT r.status FROM belege b JOIN belege r ON r.id = COALESCE(b.merged_into, b.id) WHERE b.id = m.beleg_id) AS beleg_status,
+             (SELECT r.art FROM belege b JOIN belege r ON r.id = COALESCE(b.merged_into, b.id) WHERE b.id = m.beleg_id) AS beleg_art,
              s.participant_id, s.door, s.author_org, s.author_type, s.text AS source_text, COALESCE(s.submitted_at, s.created_at) AS at, f.filename
       FROM moves m JOIN map_points p ON p.id = m.map_point_id AND p.status = 'released'
       JOIN submissions s ON s.id = m.submission_id LEFT JOIN campaign_files f ON f.submission_id = s.id
@@ -92,9 +102,10 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
              (SELECT count(DISTINCT participant_id) FROM campaign_files
                WHERE campaign_id = ${c.id} AND participant_id IS NOT NULL AND uploaded_by IS NULL)::int AS uploads`),
     townSenders(c.id),
+    // Named in public only when confirmed and cited by an organisation (lib/belege.ts PUBLIC_SOURCE).
     rows(sql`
-      SELECT id, art, titel, herausgeber, jahr, link, status FROM belege
-      WHERE consultation_id = ${c.consultationId} AND merged_into IS NULL AND status <> 'verworfen'`),
+      SELECT r.id, r.art, r.titel, r.herausgeber, r.jahr, r.link, r.status, ${PUBLIC_SOURCE} AS nameable FROM belege r
+      WHERE r.consultation_id = ${c.consultationId} AND r.merged_into IS NULL AND r.status <> 'verworfen'`),
   ]);
 
   const source = (m: Row): SourceIn => {
@@ -129,7 +140,8 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
         richtung: (m.richtung as MoveIn["richtung"]) ?? null,
         schritt: (m.schritt as MoveIn["schritt"]) ?? null,
         frage: (m.frage as string | null) ?? null,
-        beleg: (m.beleg as BelegKey | null) ?? null,
+        // The editors decide what the source is: a discarded one leaves a plain claim, a corrected class counts as corrected.
+        beleg: m.beleg_status === "verworfen" ? "behauptung" : m.beleg_root ? (m.beleg_art as BelegKey) : ((m.beleg as BelegKey | null) ?? null),
         aussage: (m.aussage as string | null) ?? "",
         quote: (m.quote as string | null) ?? "",
         participant: (m.participant_id as string | null) ?? null,
@@ -138,7 +150,7 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
         // A quote the editors hid after a report counts like personal data: the vote stays, the words go.
         personal: ((m.flags as string[] | null) ?? []).some((f) => f === "personal_data" || f === "versteckt"),
         decidedBy: (m.decided_by as string | null) ?? null,
-        belegId: (m.beleg_root as string | null) ?? null,
+        belegId: m.beleg_status && m.beleg_status !== "verworfen" ? (m.beleg_root as string) : null,
       }),
     ),
     belege: belege.map((b) => ({
@@ -148,7 +160,7 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
       herausgeber: (b.herausgeber as string | null) ?? null,
       jahr: b.jahr == null ? null : Number(b.jahr),
       link: (b.link as string | null) ?? null,
-      confirmed: b.status === "bestaetigt",
+      confirmed: b.status === "bestaetigt" && b.nameable === true,
     })),
     votes: votes.map((v) => ({
       participant: v.participant_id as string,

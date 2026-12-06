@@ -42,15 +42,13 @@ export async function listBelege(consultationId: string): Promise<BelegRow[]> {
       WHERE consultation_id = ${consultationId} AND merged_into IS NULL
       ORDER BY status = 'vorschlag' DESC, status = 'verworfen', created_at`)
   ).rows as Row[];
+  // Merges are flat (actions.ts): an entry is its own top, or the one it was folded into.
   const cites = (
     await db.execute(sql`
-      WITH RECURSIVE root(id, top) AS (
-        SELECT id, id FROM belege WHERE consultation_id = ${consultationId} AND merged_into IS NULL
-        UNION ALL SELECT b.id, r.top FROM belege b JOIN root r ON b.merged_into = r.id)
-      SELECT r.top, m.id, m.quote, m.stance, s.author_org, s.author_type, s.door, p.ord, p.text, p.status
-      FROM root r JOIN moves m ON m.beleg_id = r.id JOIN submissions s ON s.id = m.submission_id
+      SELECT COALESCE(b.merged_into, b.id) AS top, m.id, m.quote, m.stance, s.author_org, s.author_type, s.door, p.ord, p.text, p.status
+      FROM moves m JOIN belege b ON b.id = m.beleg_id JOIN submissions s ON s.id = m.submission_id
       LEFT JOIN map_points p ON p.id = m.map_point_id
-      WHERE m.state <> 'verworfen' ORDER BY m.created_at`)
+      WHERE m.consultation_id = ${consultationId} AND m.state <> 'verworfen' ORDER BY m.created_at`)
   ).rows as Row[];
   const by = new Map<string, Citation[]>();
   for (const c of cites) {
@@ -85,17 +83,27 @@ export async function openBelege(consultationId: string): Promise<number> {
   return Number((r.rows[0] as Row).n);
 }
 
-/** Confirmed sources cited by the given statements, for the voting card and the tracking slip. */
+/**
+ * A source may be named in public once confirmed and cited by at least one organisation: a private
+ * person's own measurements may carry their name in the title ("Messungen von …"). Such sources still
+ * count; they are only not named.
+ */
+export const PUBLIC_SOURCE = sql`EXISTS (
+  SELECT 1 FROM moves pm JOIN belege pb ON pb.id = pm.beleg_id JOIN submissions ps ON ps.id = pm.submission_id
+  WHERE COALESCE(pb.merged_into, pb.id) = r.id AND pm.state <> 'verworfen'
+    AND ps.author_org IS NOT NULL AND COALESCE(ps.author_type, '') <> 'privat')`;
+
+/** Confirmed sources that may be named, cited by the given statements: for the voting card. */
 export async function sourcesOf(nodeIds: string[]): Promise<Map<string, { titel: string; herausgeber: string | null; jahr: number | null; link: string | null }[]>> {
   const out = new Map<string, { titel: string; herausgeber: string | null; jahr: number | null; link: string | null }[]>();
-  if (!nodeIds.length) return out;
+  const ids = nodeIds.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  if (!ids.length) return out;
+  // One array parameter (a list would be expanded into several parameters).
+  const list = `{${ids.join(",")}}`;
   const r = await getDb().execute(sql`
-    WITH RECURSIVE up(start, id, next) AS (
-      SELECT b.id, b.id, b.merged_into FROM belege b WHERE b.id IN (SELECT beleg_id FROM moves WHERE map_point_id = ANY(${nodeIds}::uuid[]) AND beleg_id IS NOT NULL)
-      UNION ALL SELECT u.start, b.id, b.merged_into FROM belege b JOIN up u ON b.id = u.next)
-    SELECT DISTINCT m.map_point_id, t.titel, t.herausgeber, t.jahr, t.link
-    FROM moves m JOIN up u ON u.start = m.beleg_id AND u.next IS NULL JOIN belege t ON t.id = u.id AND t.status = 'bestaetigt'
-    WHERE m.map_point_id = ANY(${nodeIds}::uuid[]) AND m.state = 'verknuepft'`);
+    SELECT DISTINCT m.map_point_id, r.titel, r.herausgeber, r.jahr, r.link
+    FROM moves m JOIN belege b ON b.id = m.beleg_id JOIN belege r ON r.id = COALESCE(b.merged_into, b.id)
+    WHERE m.map_point_id = ANY(${list}::uuid[]) AND m.state = 'verknuepft' AND r.status = 'bestaetigt' AND ${PUBLIC_SOURCE}`);
   for (const x of r.rows as Row[]) {
     const list = out.get(x.map_point_id as string) ?? [];
     list.push({ titel: x.titel as string, herausgeber: (x.herausgeber as string | null) ?? null, jahr: x.jahr == null ? null : Number(x.jahr), link: (x.link as string | null) ?? null });

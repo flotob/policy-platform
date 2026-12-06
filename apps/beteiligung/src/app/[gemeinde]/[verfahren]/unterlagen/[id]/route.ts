@@ -30,7 +30,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ gemeind
       "x-content-type-options": "nosniff",
       // A PDF needs the browser's viewer; everything else is shown without running anything.
       ...(type === "application/pdf" ? {} : { "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" }),
-      "cache-control": "public, max-age=300",
+      // Withdrawn means withdrawn at once, and a staff preview is never kept by a shared cache.
+      "cache-control": "private, no-store",
     },
   });
 }

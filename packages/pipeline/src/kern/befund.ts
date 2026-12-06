@@ -100,7 +100,7 @@ export interface BelegIn {
   herausgeber: string | null;
   jahr: number | null;
   link: string | null;
-  /** Confirmed by the editors (or the machine in machine mode): only then is it named in public. */
+  /** Confirmed by the editors (or the machine in machine mode) and cited by an organisation: only then is it named. */
   confirmed: boolean;
 }
 
@@ -696,7 +696,8 @@ export function evaluate(input: EvaluateInput): Ergebnis {
       gap: known.length >= 2 ? Math.max(...known) - Math.min(...known) : 0,
       readings,
       evidence,
-      ...(input.belege ? { sources: [...cited.values()] } : {}),
+      // Only sources that may be named are stored with the result; the others still count above.
+      ...(input.belege ? { sources: [...cited.values()].filter((x) => x.confirmed) } : {}),
       entries,
       quotes,
       ...(category === "bruecke"

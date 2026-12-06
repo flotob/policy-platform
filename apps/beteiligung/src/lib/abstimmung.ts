@@ -69,10 +69,13 @@ export async function statementsUnderVote(c: Campaign): Promise<Statement[]> {
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = -1)::int AS disagree,
       (SELECT count(*) FROM map_point_votes v WHERE v.map_point_id = p.id AND v.version = p.version AND v.value = 0)::int AS pass,
       -- One source counts once, however often it is cited (B2); a passage without a source entry counts alone.
+      -- The editors decide what a source is: a discarded one is no proof, a corrected class counts as corrected.
       (SELECT jsonb_object_agg(beleg, n) FROM (
-         SELECT m.beleg, count(DISTINCT CASE WHEN b.id IS NULL OR b.status = 'verworfen' THEN m.id ELSE COALESCE(b.merged_into, b.id) END)::int AS n
-         FROM moves m LEFT JOIN belege b ON b.id = m.beleg_id
-         WHERE m.map_point_id = p.id AND m.state = 'verknuepft' AND m.beleg IN ('vergleichsfall', 'studie', 'messdaten') GROUP BY m.beleg) e) AS evidence
+         SELECT COALESCE(r.art, m.beleg) AS beleg, count(DISTINCT COALESCE(r.id, m.id))::int AS n
+         FROM moves m LEFT JOIN belege b ON b.id = m.beleg_id LEFT JOIN belege r ON r.id = COALESCE(b.merged_into, b.id)
+         WHERE m.map_point_id = p.id AND m.state = 'verknuepft' AND COALESCE(r.status, '') <> 'verworfen'
+           AND COALESCE(r.art, m.beleg) IN ('vergleichsfall', 'studie', 'messdaten')
+         GROUP BY 1) e) AS evidence
     FROM map_points p
     WHERE p.consultation_id = ${c.consultationId} AND p.rolle IS NOT NULL AND p.status = 'released'
     ORDER BY CASE p.rolle WHEN 'schluss' THEN 0 ELSE 1 END, p.ord`);

@@ -489,12 +489,19 @@ async function linkBeleg(tx: Pick<Db, "execute">, c: KernCampaign, moveId: strin
   // One reader at a time per procedure: two statements citing the same new study must not open two entries.
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`belege:${c.consultationId}`}, 0))`);
   const known = await tx.execute(sql`
-    SELECT id, titel, herausgeber, jahr FROM belege
+    SELECT id, titel, herausgeber, jahr, link FROM belege
     WHERE consultation_id = ${c.consultationId} AND status <> 'verworfen' AND merged_into IS NULL ORDER BY created_at`);
-  const name = (x: { titel: string; herausgeber: string | null }) => [x.titel, x.herausgeber].filter(Boolean).join(" ");
-  const same = (known.rows as Row[]).find(
-    (b) => (b.jahr == null || q.jahr == null || Number(b.jahr) === q.jahr) && textSimilarity(name(b as { titel: string; herausgeber: string | null }), name(q)) >= SAME_SOURCE,
-  );
+  // The same source only with something that identifies it: the same link, or alike names plus the same
+  // publisher or year. Two "eigene Messungen" of two senders without either stay two entries ("im Zweifel neu").
+  const same = (known.rows as Row[]).find((b) => {
+    const link = (b.link as string | null) ?? null;
+    if (link && q.link) return link.trim().toLowerCase() === q.link.trim().toLowerCase();
+    if (textSimilarity(b.titel as string, q.titel) < SAME_SOURCE) return false;
+    const publisher = !!b.herausgeber && !!q.herausgeber && textSimilarity(b.herausgeber as string, q.herausgeber) >= SAME_SOURCE;
+    const year = b.jahr != null && q.jahr != null && Number(b.jahr) === q.jahr;
+    if (b.jahr != null && q.jahr != null && !year) return false;
+    return publisher || year;
+  });
   let id = (same?.id as string | undefined) ?? null;
   if (!id) {
     const r = await tx.execute(sql`
@@ -518,8 +525,11 @@ async function resumedReading(
   done: { ord: number; kern: string }[],
   parse: (zuege: unknown[]) => MoveOutput[] | null,
 ): Promise<MoveOutput[] | null> {
+  // Only a reading stored before the window's first move can be the one those moves came from.
   const r = await db.execute(sql`
-    SELECT output FROM extractions WHERE submission_id = ${subId} AND window_index = ${index} ORDER BY created_at DESC`);
+    SELECT output FROM extractions WHERE submission_id = ${subId} AND window_index = ${index}
+      AND created_at <= (SELECT min(created_at) FROM moves WHERE submission_id = ${subId} AND ord BETWEEN ${index * 1000} AND ${index * 1000 + 999})
+    ORDER BY created_at DESC`);
   for (const row of r.rows as Row[]) {
     const raw = ((row.output as { zuege?: Record<string, unknown>[] } | null)?.zuege ?? []).map((z) => ({
       ...z,
@@ -742,9 +752,13 @@ export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{
     if (random() < c.params.sampleRate) await db.execute(sql`UPDATE moves SET sample = true WHERE id = ${m.id as string}`);
   }
   // The sources the machine read out of the passages (B2) are its own to confirm in this mode.
+  // Only sources an organisation cited: a private person's own measurements may carry their name in the title.
   await db.execute(sql`
-    UPDATE belege SET status = 'bestaetigt', decided_by = ${actor}, decided_at = now()
-    WHERE consultation_id = ${c.consultationId} AND status = 'vorschlag' AND merged_into IS NULL`);
+    UPDATE belege r SET status = 'bestaetigt', decided_by = ${actor}, decided_at = now()
+    WHERE r.consultation_id = ${c.consultationId} AND r.status = 'vorschlag' AND r.merged_into IS NULL
+      AND EXISTS (SELECT 1 FROM moves pm JOIN belege pb ON pb.id = pm.beleg_id JOIN submissions ps ON ps.id = pm.submission_id
+                  WHERE COALESCE(pb.merged_into, pb.id) = r.id AND pm.state <> 'verworfen'
+                    AND ps.author_org IS NOT NULL AND COALESCE(ps.author_type, '') <> 'privat')`);
   deps.log(`machine decided: ${JSON.stringify(out)}`);
   return out;
 }

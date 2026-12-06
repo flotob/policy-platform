@@ -62,15 +62,21 @@ export async function discardBeleg(id: string, belegId: string): Promise<void> {
 export async function mergeBeleg(id: string, belegId: string, form: FormData): Promise<void> {
   const x = await ctx(id);
   const into = field(form, "into");
-  if (!into || into === belegId) back(id, belegId);
-  const db = getDb();
-  // Only into a live entry of the same procedure, never into one that is itself folded or discarded.
-  const target = await db.execute(sql`
-    SELECT id FROM belege WHERE id = ${into} AND consultation_id = ${x.campaign.consultationId} AND merged_into IS NULL AND status <> 'verworfen'`);
-  if (!target.rows.length) back(id, belegId);
-  const r = await db.execute(sql`
-    UPDATE belege SET merged_into = ${into}, decided_by = ${x.actor}, decided_at = now()
-    WHERE id = ${belegId} AND consultation_id = ${x.campaign.consultationId} AND merged_into IS NULL RETURNING id`);
-  if (r.rows.length) await log(x, "beleg.merge", belegId, { into });
-  back(id, into);
+  if (!into || into === belegId || !/^[0-9a-f-]{36}$/i.test(into)) back(id, belegId);
+  const merged = await getDb().transaction(async (tx) => {
+    // One merge at a time per procedure: two editors folding A into B and B into A must not make a loop.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`belege:${x.campaign.consultationId}`}, 0))`);
+    // Both live entries of this procedure, checked inside the lock.
+    const live = await tx.execute(sql`
+      SELECT id FROM belege WHERE id IN (${belegId}, ${into}) AND consultation_id = ${x.campaign.consultationId}
+        AND merged_into IS NULL AND status <> 'verworfen'`);
+    if (live.rows.length !== 2) return false;
+    await tx.execute(sql`
+      UPDATE belege SET merged_into = ${into}, decided_by = ${x.actor}, decided_at = now() WHERE id = ${belegId}`);
+    // Kept flat: what was folded into the merged entry now points at the new one.
+    await tx.execute(sql`UPDATE belege SET merged_into = ${into} WHERE merged_into = ${belegId}`);
+    return true;
+  });
+  if (merged) await log(x, "beleg.merge", belegId, { into });
+  back(id, merged ? into : belegId);
 }

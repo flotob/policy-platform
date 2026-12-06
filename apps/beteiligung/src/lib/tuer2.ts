@@ -8,7 +8,7 @@
 import { randomBytes } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { checkShortStatement, KERN_SHORT_FAMILY, PERSONAL_FROM, syncDerivedVotes, type MatchNode, type ShortCheck } from "@policy/pipeline/kern";
+import { checkShortStatement, KERN_SHORT_FAMILY, obviousInstruction, PERSONAL_FROM, syncDerivedVotes, type MatchNode, type ShortCheck } from "@policy/pipeline/kern";
 
 import type { Campaign } from "./campaigns";
 import { getDb } from "./db";
@@ -33,6 +33,10 @@ export interface ShortRun {
 
 /** B6, Jev only, while the citizen waits. Without a check the point simply goes to the editors. */
 export async function runShortCheck(c: C, text: string, nodes?: MatchNode[]): Promise<ShortRun> {
+  // Text that speaks to the machine is never offered as "Meinen Sie das?": it goes to the editors, flagged (R4).
+  if (obviousInstruction(text)) {
+    return { check: { outcome: "neu", node: null, stance: 1, aim: null, pArgument: 1, pPersonal: 0, match: null }, answers: {}, model: null, requestId: null };
+  }
   const kc = kernCampaign(c, c.tenant.name);
   const deps = await kernDeps((m) => console.log(`[tuer2] ${m}`));
   try {

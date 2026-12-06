@@ -118,7 +118,9 @@ export async function releaseNode(db: Db, a: { tenantId: string; consultationId?
     await tx.execute(sql`
       UPDATE moves SET state = 'verknuepft', decided_by = ${a.actor}, decided_at = now(),
         decision = ${JSON.stringify({ action: "freigegeben" })}
-      WHERE map_point_id = ${a.nodeId} AND state = 'vorgelegt'`);
+      WHERE map_point_id = ${a.nodeId} AND state = 'vorgelegt'
+        -- The machine (mode "ki") never links what must stay with a person: personal data, text that speaks to the machine.
+        AND NOT (${a.actor.startsWith("ki")} AND COALESCE(flags, '{}') && ARRAY['personal_data', 'anweisung']::text[])`);
     await audit(tx, {
       tenantId: a.tenantId,
       actor: a.actor,

@@ -21,10 +21,15 @@ CREATE TABLE belege (
     created_by text NOT NULL,
     decided_by text,
     decided_at timestamptz,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    -- A move may only cite an entry of its own procedure (the reference below is by both columns).
+    UNIQUE (id, consultation_id)
 );
 CREATE INDEX belege_consultation_idx ON belege (consultation_id, status);
-ALTER TABLE moves ADD COLUMN beleg_id uuid REFERENCES belege(id);
+-- Merges are kept flat (an entry folded into another that is itself folded moves along), so
+-- merged_into always names a live entry.
+ALTER TABLE moves ADD COLUMN beleg_id uuid;
+ALTER TABLE moves ADD CONSTRAINT moves_beleg_fk FOREIGN KEY (beleg_id, consultation_id) REFERENCES belege (id, consultation_id);
 CREATE INDEX moves_beleg_idx ON moves (beleg_id) WHERE beleg_id IS NOT NULL;
 
 ALTER TABLE belege ENABLE ROW LEVEL SECURITY;
