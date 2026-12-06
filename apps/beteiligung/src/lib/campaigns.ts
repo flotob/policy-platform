@@ -38,6 +38,20 @@ export interface CampaignFile {
   senderGroup: string | null;
   /** Uploaded by a citizen (door 3), not by the town. */
   door3: boolean;
+  /** The town's own documents only: shown on the procedure's page, with a title and one sentence (B1). */
+  public: boolean;
+  title: string | null;
+  description: string | null;
+}
+
+/** A document of the town as the public sees it. */
+export interface PublicDocument {
+  id: string;
+  title: string;
+  description: string | null;
+  filename: string;
+  size: number;
+  role: "entwurf" | "unterlage";
 }
 
 type Row = Record<string, unknown>;
@@ -118,6 +132,7 @@ export async function maySeePreview(tenantId: string): Promise<boolean> {
 export async function listFiles(campaignId: string): Promise<CampaignFile[]> {
   const r = await rows(sql`
     SELECT f.id, f.role, f.filename, f.size, f.sender, f.sender_type, f.created_at, f.submission_id, f.participant_id, f.uploaded_by,
+      f.oeffentlich, f.titel, f.beschreibung,
       s.participant_id AS read_by,
       (SELECT count(*) FROM moves m WHERE m.submission_id = f.submission_id)::int AS moves
     FROM campaign_files f LEFT JOIN submissions s ON s.id = f.submission_id
@@ -135,6 +150,9 @@ export async function listFiles(campaignId: string): Promise<CampaignFile[]> {
       moves: Number(x.moves ?? 0),
       senderGroup: x.role === "stellungnahme" ? senderGroup(x as Parameters<typeof senderGroup>[0]) : null,
       door3: !!x.participant_id && !x.uploaded_by,
+      public: x.oeffentlich === true,
+      title: (x.titel as string | null) ?? null,
+      description: (x.beschreibung as string | null) ?? null,
     }),
   );
   // Statements by sender: a group sits where its first file came in.
@@ -147,6 +165,22 @@ export async function listFiles(campaignId: string): Promise<CampaignFile[]> {
     .map((f, i) => ({ f, i, k: rank(f, i) }))
     .sort((a, b) => a.k - b.k || a.i - b.i)
     .map((x) => x.f);
+}
+
+/** The town's documents it marked public (B1): the draft first, then the rest, as they came. */
+export async function publicDocuments(campaignId: string): Promise<PublicDocument[]> {
+  const r = await rows(sql`
+    SELECT id, role, filename, size, titel, beschreibung FROM campaign_files
+    WHERE campaign_id = ${campaignId} AND oeffentlich AND role IN ('entwurf', 'unterlage')
+    ORDER BY role = 'entwurf' DESC, created_at, filename`);
+  return r.map((x) => ({
+    id: x.id as string,
+    title: ((x.titel as string | null) ?? "").trim() || (x.filename as string),
+    description: (x.beschreibung as string | null) ?? null,
+    filename: x.filename as string,
+    size: Number(x.size),
+    role: x.role as PublicDocument["role"],
+  }));
 }
 
 /** A free slug for the municipality: "solarpflicht", "solarpflicht-2", … */

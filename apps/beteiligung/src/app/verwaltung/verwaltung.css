@@ -72,6 +72,11 @@
 .file-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
 .file-list li:first-child { border-top: 0; }
 .file-list .tag { margin-left: 0; }
+/* A town document on the procedure's public page (B1): its own row under the file. */
+.file-list .doc-pub { grid-column: 1 / -1; font-size: 14px; }
+.file-list .doc-pub summary { cursor: pointer; color: var(--ink-2); }
+.doc-pub-form { display: grid; gap: 10px; margin-top: 10px; max-width: 560px; }
+.doc-pub-form .check { display: flex; gap: 8px; align-items: center; }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-form { border-top: 1px solid var(--line); padding-top: 16px; }
 

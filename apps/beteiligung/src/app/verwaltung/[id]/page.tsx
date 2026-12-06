@@ -8,7 +8,7 @@ import { STEPS } from "@/lib/params";
 import { openingCheck } from "@/lib/redaktion";
 import { requireStaff } from "@/lib/session";
 
-import { deleteFile, openCampaign, setState } from "../actions";
+import { deleteFile, openCampaign, saveDocument, setState } from "../actions";
 import { LetterForm } from "../brief-form";
 import { BasicsForm, InviteForm, JustificationForm, ProcessForm, UploadForm } from "../forms";
 
@@ -152,8 +152,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           <h2>Unterlagen</h2>
           <p className="muted cp-lead">
             Der Entwurf, Gutachten und Stellungnahmen, die schon eingegangen sind. Stellungnahmen zerlegt die Maschine in einzelne Beiträge; jedes
-            Zitat führt später auf die Stelle im Original zurück. Entwurf und Gutachten liegen hier nur ab: Die Maschine liest sie noch nicht, und
-            öffentlich sind sie nicht.
+            Zitat führt später auf die Stelle im Original zurück. Entwurf und Gutachten liest die Maschine noch nicht; auf der Seite des
+            Verfahrens stehen sie, wenn Sie das bei der Datei einschalten.
           </p>
           {files.length ? (
             <ul className="file-list">
@@ -178,6 +178,34 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                   ) : (
                     <span />
                   )}
+                  {f.role !== "stellungnahme" && staff.role === "initiator" ? (
+                    <details className="doc-pub">
+                      <summary>{f.public ? `Öffentlich als „${f.title ?? f.filename}“` : "Nicht öffentlich"} · ändern</summary>
+                      <form action={saveDocument.bind(null, campaign.id, f.id)} className="doc-pub-form">
+                        <label className="check">
+                          <input type="checkbox" name="oeffentlich" defaultChecked={f.public} /> Auf der Seite des Verfahrens zeigen
+                        </label>
+                        <div className="field">
+                          <label htmlFor={`titel-${f.id}`}>Titel</label>
+                          <input id={`titel-${f.id}`} name="titel" className="input" maxLength={120} defaultValue={f.title ?? ""} placeholder={f.filename} />
+                        </div>
+                        <div className="field">
+                          <label htmlFor={`beschreibung-${f.id}`}>Ein Satz zum Inhalt</label>
+                          <input
+                            id={`beschreibung-${f.id}`}
+                            name="beschreibung"
+                            className="input"
+                            maxLength={300}
+                            defaultValue={f.description ?? ""}
+                            placeholder="Was steht darin, und für wen ist es wichtig?"
+                          />
+                        </div>
+                        <button type="submit" className="btn btn-quiet btn-small">
+                          Speichern
+                        </button>
+                      </form>
+                    </details>
+                  ) : null}
                 </li>
               ))}
             </ul>

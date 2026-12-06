@@ -6,7 +6,7 @@ import { PublicFrame } from "@/components/PublicFrame";
 import { myVotes, participation, ROUND } from "@/lib/abstimmung";
 import { publicDecision } from "@/lib/beschluss";
 import { decisionHead } from "@/lib/beschluss-words";
-import { getPublicCampaign, inviteCounts } from "@/lib/campaigns";
+import { getPublicCampaign, inviteCounts, publicDocuments } from "@/lib/campaigns";
 import { myContributions } from "@/lib/beitraege";
 import { STEPS } from "@/lib/params";
 import { getParticipant } from "@/lib/teilnahme";
@@ -32,6 +32,8 @@ export async function generateMetadata({ params }: { params: Promise<{ gemeinde:
  * the question, what the town proposes, how to take part. Citizens are
  * addressed with "Sie" (Florian, 2026-11-22: one form on every citizen page; his draft had "du"); no account, ever.
  */
+const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`);
+
 export default async function Einstieg({
   params,
   searchParams,
@@ -49,12 +51,13 @@ export default async function Einstieg({
   const closed = c.state === "auswertung" || c.state === "bericht" || c.state === "veroeffentlicht";
   const doors = c.params.doors;
   const base = `/${c.tenant.slug}/${c.slug}`;
-  const [stats, me, decision, codes] = await Promise.all([
+  const [stats, me, decision, codes, documents] = await Promise.all([
     participation(c),
     // Also after closing: the person's own contributions stay listed, with what became of them.
     getParticipant(c),
     c.state === "veroeffentlicht" ? publicDecision(c.id) : null,
     open ? inviteCounts(c.id) : null,
+    publicDocuments(c.id),
   ]);
   // A QR code on a letter to residents drawn by lot carries the code (?code=…).
   const letterCode = open && code ? code.replace(/[^A-Za-z0-9-]/g, "").slice(0, 12) : "";
@@ -190,6 +193,25 @@ export default async function Einstieg({
                 ) : null,
               )}
             </ol>
+          </section>
+        ) : null}
+        {documents.length ? (
+          <section className="pub-why pub-docs" aria-labelledby="unterlagen">
+            <h2 id="unterlagen">Unterlagen der Stadt</h2>
+            <p className="muted">Was {c.tenant.name} zu dieser Maßnahme vorgelegt hat, zum Nachlesen.</p>
+            <ul className="pub-doclist">
+              {documents.map((d) => (
+                <li key={d.id}>
+                  <a href={`${base}/unterlagen/${d.id}`} target="_blank" rel="noopener">
+                    {d.title}
+                  </a>
+                  <span className="muted small">
+                    {d.role === "entwurf" ? "Entwurf" : "Unterlage"} · {d.filename.split(".").pop()?.toUpperCase()} · {kb(d.size)}
+                  </span>
+                  {d.description ? <p>{d.description}</p> : null}
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
       </main>

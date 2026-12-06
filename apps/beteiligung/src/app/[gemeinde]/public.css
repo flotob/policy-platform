@@ -29,6 +29,11 @@
 .pub-why { grid-column: 1 / 2; border-top: 1px solid var(--line); padding-top: 28px; }
 .pub-why h2 { font-family: var(--serif); font-size: 24px; font-weight: 600; }
 .pub-why > p { margin-top: 8px; max-width: 60ch; }
+/* The town's documents it marked public (B1). */
+.pub-doclist { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; max-width: 64ch; }
+.pub-doclist li { display: grid; gap: 2px; }
+.pub-doclist a { font-weight: 600; }
+.pub-doclist p { margin: 2px 0 0; }
 .pub-steps { list-style: none; counter-reset: s; margin: 20px 0 0; padding: 0; display: grid; gap: 18px; }
 .pub-steps li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; }
 .pub-steps li::before { content: counter(s); grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--ink); font-weight: 600; font-size: 13px; }

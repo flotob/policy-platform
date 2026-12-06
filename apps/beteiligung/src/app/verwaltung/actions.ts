@@ -204,6 +204,24 @@ export async function deleteFile(id: string, fileId: string): Promise<void> {
   revalidatePath(`/verwaltung/${id}`, "layout");
 }
 
+/**
+ * A document of the town on the procedure's public page (B1): a title, one sentence about what is in it,
+ * and whether it is shown at all. Only the draft and other documents of the town, never statements.
+ * Allowed at any stage: a report the town adds later may still be shown.
+ */
+export async function saveDocument(id: string, fileId: string, form: FormData): Promise<void> {
+  const { staff, campaign } = await own(id);
+  const title = field(form, "titel").slice(0, 120) || null;
+  const description = field(form, "beschreibung").slice(0, 300) || null;
+  const shown = form.get("oeffentlich") === "on";
+  const r = await getDb().execute(sql`
+    UPDATE campaign_files SET titel = ${title}, beschreibung = ${description}, oeffentlich = ${shown}
+    WHERE id = ${fileId} AND campaign_id = ${campaign.id} AND role IN ('entwurf', 'unterlage') RETURNING filename`);
+  const done = r.rows[0] as { filename: string } | undefined;
+  if (done) await audit(staff.tenant.id, staff.user.id, "campaign.document", campaign.id, { filename: done.filename, public: shown });
+  revalidatePath(`/verwaltung/${id}`, "layout");
+}
+
 /** After closing, the procedure stays as it was evaluated. */
 const SETTLED: CampaignState[] = ["auswertung", "bericht", "veroeffentlicht"];
 
