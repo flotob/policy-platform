@@ -190,11 +190,22 @@ export async function freeSlug(tenantId: string, base: string): Promise<string> 
   for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
-/** How many invitation codes exist, how many opened a participation, and how many went out by lot. */
-export async function inviteCounts(campaignId: string): Promise<{ total: number; used: number; drawn: number; drawnUsed: number }> {
+/** How many invitation codes exist, how many opened a participation, how many went out by lot — and the household codes (T2). */
+export async function inviteCounts(
+  campaignId: string,
+): Promise<{ total: number; used: number; drawn: number; drawnUsed: number; households: number; householdUsers: number }> {
   const r = await rows(sql`
-    SELECT count(*)::int AS total, count(participant_id)::int AS used,
-      count(*) FILTER (WHERE kind = 'gelost')::int AS drawn, count(participant_id) FILTER (WHERE kind = 'gelost')::int AS drawn_used
+    SELECT count(*) FILTER (WHERE kind <> 'haushalt')::int AS total, count(participant_id) FILTER (WHERE kind <> 'haushalt')::int AS used,
+      count(*) FILTER (WHERE kind = 'gelost')::int AS drawn, count(participant_id) FILTER (WHERE kind = 'gelost')::int AS drawn_used,
+      count(*) FILTER (WHERE kind = 'haushalt')::int AS households,
+      (SELECT count(*) FROM campaign_invite_uses u JOIN campaign_invites i ON i.id = u.invite_id WHERE i.campaign_id = ${campaignId})::int AS household_users
     FROM campaign_invites WHERE campaign_id = ${campaignId}`);
-  return { total: Number(r[0]?.total ?? 0), used: Number(r[0]?.used ?? 0), drawn: Number(r[0]?.drawn ?? 0), drawnUsed: Number(r[0]?.drawn_used ?? 0) };
+  return {
+    total: Number(r[0]?.total ?? 0),
+    used: Number(r[0]?.used ?? 0),
+    drawn: Number(r[0]?.drawn ?? 0),
+    drawnUsed: Number(r[0]?.drawn_used ?? 0),
+    households: Number(r[0]?.households ?? 0),
+    householdUsers: Number(r[0]?.household_users ?? 0),
+  };
 }

@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { evaluate, upgradeErgebnis, type BelegKey, type Ergebnis, type EvaluateInput, type MoveIn, type NodeIn, type SourceIn } from "@policy/pipeline/kern";
+import { evaluate, upgradeErgebnis, type Angaben, type BelegKey, type Ergebnis, type EvaluateInput, type MoveIn, type NodeIn, type SourceIn } from "@policy/pipeline/kern";
 
 import { townSenders } from "./absender";
 import type { CampNaming } from "./bericht";
@@ -72,6 +72,18 @@ const isPrivate = (m: Row) => !m.author_org || m.author_type === "privat";
 
 const dateDe = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "");
 
+/** T1: the voluntary details of those who voted (simulated people left out). */
+function angabenOf(c: Campaign, participants: Row[], votes: Row[]): Angaben | null {
+  const voted = new Set(votes.map((v) => v.participant_id as string));
+  const real = participants.filter((p) => voted.has(p.id as string) && p.via !== "simulation");
+  const given = real.map((p) => p.angaben as { stadtteil?: string | null; alter?: string | null } | null).filter((a) => a && (a.stadtteil || a.alter));
+  if (!given.length && !c.params.stadtteile.length) return null;
+  const count = (k: "stadtteil" | "alter") =>
+    given.reduce<Record<string, number>>((o, a) => (a![k] ? { ...o, [a![k]!]: (o[a![k]!] ?? 0) + 1 } : o), {});
+  const stadtteile = count("stadtteil");
+  return { von: real.length, gemacht: given.length, stadtteile, alter: count("alter"), fehlen: given.length ? c.params.stadtteile.filter((x) => !stadtteile[x]) : [] };
+}
+
 async function loadInput(c: Campaign): Promise<EvaluateInput> {
   const [nodes, moves, votes, participants, sat, counts, senders, belege] = await Promise.all([
     rows(sql`
@@ -95,7 +107,8 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
       JOIN map_points p ON p.id = v.map_point_id AND p.version = v.version
       WHERE p.consultation_id = ${c.consultationId} AND p.status = 'released' AND p.rolle IS NOT NULL`),
     rows(sql`
-      SELECT p.id, p.via, EXISTS (SELECT 1 FROM campaign_invites i WHERE i.participant_id = p.id AND i.kind = 'gelost') AS drawn
+      SELECT p.id, p.via, p.angaben, EXISTS (SELECT 1 FROM campaign_invites i WHERE i.participant_id = p.id AND i.kind = 'gelost') AS drawn,
+        EXISTS (SELECT 1 FROM campaign_invite_uses u WHERE u.participant_id = p.id) AS confirmed
       FROM participants p WHERE p.consultation_id = ${c.consultationId}`),
     saturation(c),
     // Statements are counted by sender, not by file: a statement with its attachments is one (lib/absender.ts).
@@ -120,6 +133,7 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
   };
   const sender = (m: Row) => (!isPrivate(m) ? (m.author_org as string) : m.door === "statement" ? "Eigener Punkt aus der Beteiligung" : "Privatperson");
 
+  const basis = new Set(participants.filter((p) => p.drawn === true || p.confirmed === true).map((p) => p.id as string));
   const x = counts[0]!;
   return {
     nodes: nodes.map(
@@ -166,13 +180,23 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
       link: (b.link as string | null) ?? null,
       confirmed: b.status === "bestaetigt" && b.nameable === true,
     })),
-    votes: votes.map((v) => ({
+    // T4: with the emergency brake pulled, only the drawn and the household-confirmed participants' votes count.
+    votes: votes
+      .filter((v) => !c.params.notbremse || basis.has(v.participant_id as string))
+      .map((v) => ({
       participant: v.participant_id as string,
       node: v.map_point_id as string,
       value: Number(v.value) as -1 | 0 | 1,
       method: (v.method as string | null) ?? null,
     })),
-    participants: participants.map((p) => ({ id: p.id as string, via: (p.via as string | null) ?? null, drawn: p.drawn === true })),
+    participants: participants.map((p) => ({
+      id: p.id as string,
+      via: (p.via as string | null) ?? null,
+      drawn: p.drawn === true,
+      confirmed: p.confirmed === true,
+    })),
+    notbremse: c.params.notbremse ?? null,
+    angaben: angabenOf(c, participants, votes),
     context: {
       steps: STEPS.map((s) => ({ key: s.key, label: s.label, these: c.steps[s.key] ?? "" })),
       questions: QUESTIONS.map((q) => ({ key: q.key, label: q.label, steps: q.steps })),

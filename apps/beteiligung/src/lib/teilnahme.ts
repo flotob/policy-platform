@@ -43,6 +43,8 @@ export async function originHash(c: Campaign, purpose = ""): Promise<string> {
 export interface Participant {
   id: string;
   createdAt: string;
+  /** T1: the voluntary details, or that the person declined them; null = not asked yet. */
+  angaben?: { stadtteil?: string | null; alter?: string | null; abgelehnt?: boolean } | null;
 }
 
 /** The participant of this browser, or null (pages: read-only). */
@@ -50,9 +52,9 @@ export async function getParticipant(c: Campaign): Promise<Participant | null> {
   const token = (await cookies()).get(cookieName(c))?.value;
   if (!token) return null;
   const r = await getDb().execute(sql`
-    SELECT id, created_at FROM participants WHERE consultation_id = ${c.consultationId} AND source_ref = ${`tuer:${hash(token)}`}`);
+    SELECT id, created_at, angaben FROM participants WHERE consultation_id = ${c.consultationId} AND source_ref = ${`tuer:${hash(token)}`}`);
   const p = r.rows[0] as Row | undefined;
-  return p ? { id: p.id as string, createdAt: String(p.created_at) } : null;
+  return p ? { id: p.id as string, createdAt: String(p.created_at), angaben: (p.angaben as Participant["angaben"]) ?? null } : null;
 }
 
 export class ParticipationError extends Error {}
@@ -126,12 +128,26 @@ export function inviteCode(): { code: string; hash: string } {
  * An open procedure, a code from a letter (the cross-check by lot): the code joins this browser's
  * pseudonym, once. Nothing else about the person is known — only that they came by letter.
  */
-export async function redeemCode(c: Campaign, participantId: string, raw: string): Promise<"ok" | "unbekannt" | "schon"> {
+export async function redeemCode(c: Campaign, participantId: string, raw: string): Promise<"ok" | "unbekannt" | "schon" | "voll"> {
   const code = raw.replace(/[\s-]/g, "").toUpperCase();
   if (!code) return "unbekannt";
   const db = getDb();
-  const mine = await db.execute(sql`SELECT 1 FROM campaign_invites WHERE campaign_id = ${c.id} AND participant_id = ${participantId}`);
+  const mine = await db.execute(sql`
+    SELECT 1 FROM campaign_invites WHERE campaign_id = ${c.id} AND participant_id = ${participantId}
+    UNION ALL SELECT 1 FROM campaign_invite_uses u JOIN campaign_invites i ON i.id = u.invite_id WHERE i.campaign_id = ${c.id} AND u.participant_id = ${participantId}`);
   if (mine.rows.length) return "schon";
+  // T2: a household code is used by up to householdMax persons; later ones still vote, only not as confirmed.
+  const household = await db.transaction(async (tx) => {
+    const h = await tx.execute(sql`
+      SELECT id FROM campaign_invites WHERE campaign_id = ${c.id} AND code_hash = ${hash(code)} AND kind = 'haushalt' FOR UPDATE`);
+    const invite = (h.rows[0] as Row | undefined)?.id as string | undefined;
+    if (!invite) return null;
+    const n = await tx.execute(sql`SELECT count(*)::int AS n FROM campaign_invite_uses WHERE invite_id = ${invite}`);
+    if (Number((n.rows[0] as Row).n) >= c.params.householdMax) return "voll" as const;
+    await tx.execute(sql`INSERT INTO campaign_invite_uses (invite_id, participant_id, tenant_id) VALUES (${invite}, ${participantId}, ${c.tenantId})`);
+    return "ok" as const;
+  });
+  if (household) return household;
   const r = await db.execute(sql`
     UPDATE campaign_invites SET participant_id = ${participantId}, used_at = now()
     WHERE campaign_id = ${c.id} AND code_hash = ${hash(code)} AND participant_id IS NULL RETURNING id`);

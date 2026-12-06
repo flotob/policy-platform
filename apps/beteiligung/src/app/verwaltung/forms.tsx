@@ -208,6 +208,11 @@ export function ProcessForm({ id, params }: { id: string; params: CampaignParams
           <span className="hint">Eingaben in Folge ohne neuen Punkt. Dann empfehlen wir, zu schließen; schließen tun Sie.</span>
         </div>
         <div className="field">
+          <label htmlFor="stadtteile">Stadtteile für freiwillige Angaben</label>
+          <textarea id="stadtteile" name="stadtteile" className="textarea" rows={3} defaultValue={params.stadtteile.join("\n")} placeholder={"Altstadt\nWeststadt\nNord"} />
+          <span className="hint">Eine Zeile je Stadtteil. Teilnehmende können ihren Stadtteil und ihr Alter angeben, müssen aber nicht; der Bericht zeigt, wer fehlt.</span>
+        </div>
+        <div className="field">
           <label htmlFor="rulesDecided">Vom Gemeinderat beschlossen am</label>
           <input id="rulesDecided" name="rulesDecided" type="date" className="input" defaultValue={params.rulesDecided ?? ""} />
           <span className="hint">Wenn der Rat diese Spielregeln beschlossen hat. Sie stehen auf der Seite des Verfahrens.</span>
@@ -345,39 +350,41 @@ export function SenderField(props: {
  * procedure: residents drawn by the town get a letter; their votes are also counted apart).
  * Shown exactly once, to print as letters or to hand to a mail merge; kept only as hashes.
  */
-export function InviteForm({ id, total, used, drawn, drawnUsed, invitation, info }: {
+export function InviteForm({ id, total, used, drawn, drawnUsed, households = 0, householdUsers = 0, householdMax = 5, invitation, info }: {
   id: string;
   total: number;
   used: number;
   drawn: number;
   drawnUsed: number;
+  /** T2: codes for every household (e.g. on the waste calendar), and how many persons used them. */
+  households?: number;
+  householdUsers?: number;
+  householdMax?: number;
   /** Access "einladung": every participant needs a code. */
   invitation: boolean;
   info: Omit<LetterInfo, "drawn">;
 }) {
   const [state, action] = useActionState<ActionState, FormData>(generateInvites.bind(null, id), {});
-  const [kind, setKind] = useState<"einladung" | "gelost">(invitation ? "einladung" : "gelost");
+  const [kind, setKind] = useState<"einladung" | "gelost" | "haushalt">(invitation ? "einladung" : "gelost");
   const codes = state.ok ? state.ok.split("\n").filter(Boolean) : [];
-  const lastKind = state.values?.kind === "gelost" ? "gelost" : state.values?.kind === "einladung" ? "einladung" : kind;
+  const lastKind = state.values?.kind === "gelost" ? "gelost" : state.values?.kind === "einladung" ? "einladung" : state.values?.kind === "haushalt" ? "haushalt" : kind;
   return (
     <div className="invites">
       <p className="small muted">
         {invitation ? `${total - drawn} Einladungscodes erzeugt, ${used - drawnUsed} benutzt. ` : ""}
         {drawn ? `${drawn} Codes für die Gegenprobe durch Los, ${drawnUsed} davon benutzt.` : invitation ? "" : "Noch keine Codes für die Gegenprobe."}
+        {households ? ` ${households} Haushaltscodes, von ${householdUsers} ${householdUsers === 1 ? "Person" : "Personen"} genutzt (höchstens ${householdMax} je Code).` : ""}
       </p>
       <form action={action} className="invites-form">
-        {invitation ? (
-          <select name="kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as "einladung" | "gelost")} aria-label="Art der Codes">
-            <option value="einladung">Einladungen</option>
-            <option value="gelost">Gegenprobe durch Los</option>
-          </select>
-        ) : (
-          <input type="hidden" name="kind" value="gelost" />
-        )}
+        <select name="kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as "einladung" | "gelost" | "haushalt")} aria-label="Art der Codes">
+          {invitation ? <option value="einladung">Einladungen</option> : null}
+          <option value="gelost">Gegenprobe durch Los</option>
+          <option value="haushalt">Haushaltscodes, etwa für den Abfallkalender</option>
+        </select>
         <label htmlFor="count" className="small">
           Anzahl
         </label>
-        <input id="count" name="count" type="number" min={1} max={5000} defaultValue={kind === "gelost" ? 2000 : 100} className="input" style={{ width: 110 }} />
+        <input id="count" name="count" type="number" min={1} max={kind === "haushalt" ? 50000 : 5000} defaultValue={kind === "gelost" ? 2000 : kind === "haushalt" ? 10000 : 100} className="input" style={{ width: 110 }} />
         <button type="submit" className="btn btn-quiet btn-small">
           Codes erzeugen
         </button>
@@ -388,7 +395,14 @@ export function InviteForm({ id, total, used, drawn, drawnUsed, invitation, info
           <label htmlFor="codes">
             {codes.length} neue Codes. Jetzt drucken oder als Tabelle sichern: Sie werden nicht noch einmal angezeigt.
           </label>
-          <Letters info={{ ...info, drawn: lastKind === "gelost" }} codes={codes} />
+          {lastKind === "haushalt" ? (
+            <p className="small muted">
+              Je Haushalt ein Code, etwa auf den Abfallkalender gedruckt, mit der Adresse dieser Beteiligung. Der Code ist mit keinem Namen verknüpft;
+              bis zu {householdMax} Personen eines Haushalts können ihn nutzen. Ihre Stimmen gelten als bestätigt.
+            </p>
+          ) : (
+            <Letters info={{ ...info, drawn: lastKind === "gelost" }} codes={codes} />
+          )}
           <textarea id="codes" className="textarea num" readOnly rows={6} value={codes.join("\n")} />
         </div>
       ) : null}

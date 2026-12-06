@@ -121,3 +121,32 @@ export async function camps(c: Campaign): Promise<Camps | CampsReady> {
     })),
   };
 }
+
+/**
+ * T4: where the open vote and the drawn or household-confirmed participants part ways. A statement counts when
+ * at least five of the latter and twenty in all voted on it and the shares of agreement differ by 30 points or
+ * more. Measurable without telling bots from people (E1): if many statements part ways, the open vote is
+ * skewed — by fakes or by mobilisation — and the town may pull the brake.
+ */
+export async function divergence(c: Campaign): Promise<{ basis: number; checked: number; apart: { ord: number; text: string; all: number; basis: number }[] }> {
+  const r = await rows(sql`
+    WITH base AS (
+      SELECT p.id FROM participants p WHERE p.consultation_id = ${c.consultationId}
+        AND (EXISTS (SELECT 1 FROM campaign_invites i WHERE i.participant_id = p.id AND i.kind = 'gelost')
+          OR EXISTS (SELECT 1 FROM campaign_invite_uses u WHERE u.participant_id = p.id)))
+    SELECT n.ord, n.text,
+      count(*)::int AS seen, count(*) FILTER (WHERE v.value = 1)::int AS agree,
+      count(*) FILTER (WHERE v.participant_id IN (SELECT id FROM base))::int AS b_seen,
+      count(*) FILTER (WHERE v.participant_id IN (SELECT id FROM base) AND v.value = 1)::int AS b_agree,
+      (SELECT count(*) FROM base)::int AS basis
+    FROM map_points n JOIN map_point_votes v ON v.map_point_id = n.id AND v.version = n.version
+    WHERE n.consultation_id = ${c.consultationId} AND n.status = 'released' AND n.rolle IS NOT NULL
+    GROUP BY n.id, n.ord, n.text`);
+  const basis = Number(r[0]?.basis ?? 0);
+  const checked = r.filter((x) => Number(x.b_seen) >= 5 && Number(x.seen) >= 20);
+  const apart = checked
+    .map((x) => ({ ord: Number(x.ord), text: x.text as string, all: Number(x.agree) / Number(x.seen), basis: Number(x.b_agree) / Number(x.b_seen) }))
+    .filter((x) => Math.abs(x.all - x.basis) >= 0.3)
+    .sort((a, b) => Math.abs(b.all - b.basis) - Math.abs(a.all - a.basis));
+  return { basis, checked: checked.length, apart };
+}

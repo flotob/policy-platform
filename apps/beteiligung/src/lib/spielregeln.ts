@@ -14,7 +14,7 @@ export interface Rule {
   text: string;
 }
 
-export function rulesOf(c: Campaign, drawn: number): Rule[] {
+export function rulesOf(c: Campaign, drawn: number, households = 0): Rule[] {
   const p = c.params;
   const out: Rule[] = [];
   const when =
@@ -47,6 +47,18 @@ export function rulesOf(c: Campaign, drawn: number): Rule[] {
       text: `Die Stadt hat ${drawn.toLocaleString("de-DE")} zufällig ausgeloste Einwohnerinnen und Einwohner per Brief eingeladen. Trägt eine Einigkeit bei ihnen nicht, steht sie im Bericht nur unter Vorbehalt.`,
     });
   }
+  if (households > 0) {
+    out.push({
+      title: "Haushaltscodes",
+      text: `Jeder Haushalt hat einen Code bekommen, der mit keinem Namen verknüpft ist. Bis zu ${c.params.householdMax} Personen eines Haushalts können ihn nutzen; ihre Stimmen gelten als bestätigt, und jede Einigkeit wird auch bei ihnen geprüft. Ohne Code mitzumachen geht trotzdem.`,
+    });
+  }
+  out.push({
+    title: "Notbremse",
+    text: p.notbremse
+      ? `Gezogen am ${day(p.notbremse.am)}: ${p.notbremse.grund} Ausgewertet werden nur die Stimmen der Ausgelosten und der mit Haushaltscode Bestätigten; die Landkarte der Argumente gilt unverändert.`
+      : "Ist die offene Abstimmung erkennbar verfälscht, kann die Stadt die Notbremse ziehen. Dann zählen nur die Stimmen der Ausgelosten und der mit Haushaltscode Bestätigten, und der Bericht sagt, warum.",
+  });
   out.push({
     title: "Lager",
     text: `Lager berechnet die Auswertung erst, wenn mindestens ${p.minParticipants} Menschen genug Aussagen bewertet haben. Vorher zählt sie die Stimmen aller zusammen.`,

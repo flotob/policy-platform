@@ -135,6 +135,9 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                 used={invites.used}
                 drawn={invites.drawn}
                 drawnUsed={invites.drawnUsed}
+                households={invites.households}
+                householdUsers={invites.householdUsers}
+                householdMax={campaign.params.householdMax}
                 invitation={campaign.params.access === "einladung"}
                 info={{
                   town: staff.tenant.name,

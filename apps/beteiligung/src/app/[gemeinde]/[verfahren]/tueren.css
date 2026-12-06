@@ -130,3 +130,7 @@
 .fate-council p { margin: 0 0 4px; line-height: 1.5; }
 .fate-council-k { font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .fate-council-h { font-weight: 600; }
+
+/* T1: the voluntary details after a round. */
+.angaben { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.angaben p { flex-basis: 100%; margin: 0 0 4px; }

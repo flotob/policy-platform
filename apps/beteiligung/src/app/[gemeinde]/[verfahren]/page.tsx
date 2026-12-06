@@ -61,7 +61,7 @@ export default async function Einstieg({
     publicDocuments(c.id),
     inviteCounts(c.id),
   ]);
-  const rules = rulesOf(c, allCodes.drawn);
+  const rules = rulesOf(c, allCodes.drawn, allCodes.households);
   // A QR code on a letter to residents drawn by lot carries the code (?code=…).
   const letterCode = open && code ? code.replace(/[^A-Za-z0-9-]/g, "").slice(0, 12) : "";
   const [mine, contributions] = me ? await Promise.all([myVotes(c, me.id).then((v) => v.size), myContributions(c, me.id)]) : [0, []];
@@ -173,9 +173,11 @@ export default async function Einstieg({
           ) : c.state === "auswertung" || c.state === "bericht" || (c.state === "veroeffentlicht" && !decision) ? (
             <FollowForm gemeinde={c.tenant.slug} verfahren={c.slug} after={c.state === "veroeffentlicht" ? "decision" : "result"} />
           ) : null}
-          {open && !needsCode && !letterCode && !me && codes?.drawn ? (
+          {open && !needsCode && !letterCode && !me && (codes?.drawn || codes?.households) ? (
             <details className="pub-letter">
-              <summary>Sie haben einen Brief mit Code bekommen?</summary>
+              <summary>
+                {codes.households ? "Sie haben einen Code von der Stadt, per Brief oder auf dem Abfallkalender?" : "Sie haben einen Brief mit Code bekommen?"}
+              </summary>
               <CodeForm gemeinde={c.tenant.slug} verfahren={c.slug} drawn />
             </details>
           ) : null}

@@ -14,6 +14,7 @@ import { getDb } from "@/lib/db";
 import { enqueue, kernDeps } from "@/lib/kern";
 import { follow } from "@/lib/folgen";
 import { noticeQuery } from "@/lib/notice";
+import { ALTERSGRUPPEN } from "@/lib/params";
 import { ensureParticipant, getParticipant, LIMITS, originHash, ParticipationError, redeemCode, trackingToken, within } from "@/lib/teilnahme";
 import { answerShort as answerShortCore, runShortCheck, shortByToken, storeShort } from "@/lib/tuer2";
 
@@ -50,6 +51,10 @@ export async function startWithCode(gemeinde: string, verfahren: string, _prev: 
       const r = await redeemCode(c, p.id, code);
       if (r === "unbekannt") return { error: "Diesen Code kennen wir nicht, oder er wurde schon benutzt. Mitmachen können Sie trotzdem.", values: { code } };
       if (r === "schon") redirect(`${base}/abstimmen?${noticeQuery("Sie nehmen in diesem Browser schon mit einem Code teil.")}`);
+      if (r === "voll")
+        redirect(
+          `${base}/abstimmen?${noticeQuery(`Diesen Haushaltscode haben schon ${c.params.householdMax} Personen genutzt. Ihre Stimmen zählen trotzdem, nur nicht als bestätigt.`)}`,
+        );
     }
   } catch (e) {
     if (e instanceof ParticipationError) return { error: e.message, values: { code } };
@@ -270,4 +275,25 @@ export async function followCampaign(gemeinde: string, verfahren: string, token:
       ? "Diese Adresse bekommt die Nachrichten schon."
       : "Fast geschafft: Wir haben Ihnen eine E-Mail geschickt. Bitte bestätigen Sie den Link darin, sonst schreiben wir Ihnen nicht.",
   };
+}
+
+/**
+ * T1: the voluntary details — district and age group — or "lieber nicht". Asked once, after a round; never
+ * required, never used for camps or weights; the report says who took part and who is missing.
+ */
+export async function saveAngaben(gemeinde: string, verfahren: string, form: FormData): Promise<void> {
+  const { c, base } = await open(gemeinde, verfahren);
+  const p = await getParticipant(c);
+  if (!p) redirect(`${base}/abstimmen`);
+  const declined = form.get("abgelehnt") === "1";
+  const stadtteil = String(form.get("stadtteil") ?? "");
+  const alter = String(form.get("alter") ?? "");
+  const angaben = declined
+    ? { abgelehnt: true }
+    : {
+        stadtteil: c.params.stadtteile.includes(stadtteil) ? stadtteil : null,
+        alter: (ALTERSGRUPPEN as readonly string[]).includes(alter) ? alter : null,
+      };
+  await getDb().execute(sql`UPDATE participants SET angaben = ${JSON.stringify(angaben)} WHERE id = ${p.id}`);
+  redirect(`${base}/abstimmen?wahl=1`);
 }

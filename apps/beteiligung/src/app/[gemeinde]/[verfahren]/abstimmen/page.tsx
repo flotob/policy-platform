@@ -7,11 +7,11 @@ import { lastVotedTyp, myVotes, nextFor, poolFor, ROUND, statementsUnderVote, th
 import { sourcesOf } from "@/lib/belege";
 import { myContributions } from "@/lib/beitraege";
 import { getPublicCampaign } from "@/lib/campaigns";
-import { QUESTIONS, STEPS, type StepKey } from "@/lib/params";
+import { ALTERSGRUPPEN, QUESTIONS, STEPS, type StepKey } from "@/lib/params";
 import { REASONS } from "@/lib/meldungen";
 import { getParticipant } from "@/lib/teilnahme";
 
-import { vote } from "../actions";
+import { saveAngaben, vote } from "../actions";
 import { reportFromDeck } from "../melden-actions";
 import { Beitraege } from "../Beitraege";
 import { FollowPrompt } from "../FollowForm";
@@ -231,6 +231,38 @@ export default async function Abstimmen({
               <h1 className="serif">Wie möchten Sie weitermachen?</h1>
             )}
             {hinweis ? <p className="notice small">{hinweis}</p> : null}
+            {me && !me.angaben && voted.size > 0 ? (
+              <form action={saveAngaben.bind(null, c.tenant.slug, c.slug)} className="angaben">
+                <p className="small">
+                  <strong>Freiwillig:</strong> Damit die Stadt sieht, wer mitgemacht hat und wer fehlt. Ihre Angaben ändern nichts daran, wie Ihre
+                  Stimmen zählen.
+                </p>
+                {c.params.stadtteile.length ? (
+                  <select name="stadtteil" className="select" defaultValue="" aria-label="Stadtteil">
+                    <option value="">Stadtteil</option>
+                    {c.params.stadtteile.map((x) => (
+                      <option key={x} value={x}>
+                        {x}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                <select name="alter" className="select" defaultValue="" aria-label="Altersgruppe">
+                  <option value="">Altersgruppe</option>
+                  {ALTERSGRUPPEN.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="btn btn-quiet btn-small">
+                  Angaben speichern
+                </button>
+                <button type="submit" name="abgelehnt" value="1" className="btn btn-quiet btn-small">
+                  Lieber nicht
+                </button>
+              </form>
+            ) : null}
             <div className="deck-done-links">
               <Link href={`${base}/abstimmen`} className="btn">
                 Noch {more} {more === 1 ? "Aussage" : "Aussagen"}

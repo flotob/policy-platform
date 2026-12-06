@@ -120,6 +120,8 @@ export interface ParticipantIn {
   via: string | null;
   /** Came with a code from a letter the town sent to residents drawn by lot (the Gegenprobe). */
   drawn?: boolean;
+  /** Used a household code (T2): confirmed as living in the town. */
+  confirmed?: boolean;
 }
 
 export interface Context {
@@ -140,6 +142,20 @@ export interface EvaluateInput {
   saturation: Saturation;
   /** Participation figures beyond the matrix (passed through). */
   inputs: { shortPoints: number; uploads: number; files: number };
+  /** T4: the town pulled the emergency brake — the votes passed in are only the drawn and confirmed ones. */
+  notbremse?: { am: string; grund: string } | null;
+  /** T1: the voluntary details of those who voted (passed through). */
+  angaben?: Angaben | null;
+}
+
+export interface Angaben {
+  /** Of how many who voted. */
+  von: number;
+  gemacht: number;
+  stadtteile: Record<string, number>;
+  alter: Record<string, number>;
+  /** The town's districts nobody named. */
+  fehlen: string[];
 }
 
 export interface Saturation {
@@ -207,6 +223,8 @@ export interface BridgeCheck {
   fragile: number[];
   /** The bridge among the drawn residents; null when the procedure had no drawn group. */
   lot: null | { status: "haelt" | "faellt" | "zu_wenige"; camps: CampCount[] };
+  /** T2: the bridge among those confirmed by a household code; absent when nobody used one. */
+  confirmed?: null | { status: "haelt" | "faellt" | "zu_wenige"; camps: CampCount[] };
 }
 
 export interface StatementOut {
@@ -314,6 +332,8 @@ export interface Ergebnis {
     simulated: number;
     /** Came with a code from a letter to residents drawn by lot (Gegenprobe); absent in older results. */
     drawn?: number;
+    /** Used a household code (T2); absent when nobody did. */
+    confirmed?: number;
     /** Senders of statements (town uploads, door 3) whose contributions count as votes (assumption 3). */
     senders: number;
     votes: number;
@@ -335,6 +355,13 @@ export interface Ergebnis {
   saturation: Saturation;
   /** The core of the dispute: value statements that divide the camps, largest gap first. */
   core: number[];
+  /**
+   * T4: the town pulled the emergency brake: the open vote was not evaluated, only the drawn and confirmed
+   * participants' votes (basis = how many). Absent otherwise.
+   */
+  notbremse?: { am: string; grund: string; basis: number };
+  /** T1: who gave voluntary details, by district and age group, and which of the town's districts are missing. */
+  angaben?: Angaben;
   /**
    * With three or more camps: for every pair, on how many statements they hold the same position (both
    * carry or both reject) and on how many one holds a position the other does not share. Absent before.
@@ -576,6 +603,10 @@ export function evaluate(input: EvaluateInput): Ergebnis {
   const drawn = new Set(input.participants.filter((p) => p.drawn).map((p) => p.id));
   const drawnVoters = pids.filter((p) => drawn.has(p)).length;
   const lotMembers = drawnVoters ? members.map((m) => new Set([...m].filter((p) => drawn.has(p)))) : null;
+  // T2: the same check among those who used a household code.
+  const confirmedIds = new Set(input.participants.filter((p) => p.confirmed).map((p) => p.id));
+  const confirmedVoters = pids.filter((p) => confirmedIds.has(p)).length;
+  const confirmedMembers = confirmedVoters ? members.map((m) => new Set([...m].filter((p) => confirmedIds.has(p)))) : null;
   const personOf = (p: string | null) => (p && pIndex.has(p) && campOf.has(p) ? pIndex.get(p)! + 1 : null);
 
   // W3/W4 per statement.
@@ -709,7 +740,13 @@ export function evaluate(input: EvaluateInput): Ergebnis {
       entries,
       quotes,
       ...(category === "bruecke"
-        ? { check: { ...robustBridge(cc, t, profile), lot: lotMembers ? lotCheck(lotMembers.map((m) => countIn(m, vs)), t, profile) : null } }
+        ? {
+            check: {
+              ...robustBridge(cc, t, profile),
+              lot: lotMembers ? lotCheck(lotMembers.map((m) => countIn(m, vs)), t, profile) : null,
+              ...(confirmedMembers ? { confirmed: lotCheck(confirmedMembers.map((m) => countIn(m, vs)), t, profile) } : {}),
+            },
+          }
         : {}),
     };
   });
@@ -804,6 +841,7 @@ export function evaluate(input: EvaluateInput): Ergebnis {
       direct: pids.filter((p) => via.get(p) === "tuer").length,
       simulated: pids.filter((p) => via.get(p) === "simulation").length,
       drawn: drawnVoters,
+      ...(confirmedVoters ? { confirmed: confirmedVoters } : {}),
       senders: pids.filter((p) => via.get(p) === "datei" || via.get(p) === "stellungnahme").length,
       votes: votes.length,
       ...input.inputs,
@@ -819,6 +857,8 @@ export function evaluate(input: EvaluateInput): Ergebnis {
     diagnoses,
     gaps: { unasked, oneSided, unattacked },
     saturation: input.saturation,
+    ...(input.notbremse ? { notbremse: { ...input.notbremse, basis: pids.length } } : {}),
+    ...(input.angaben ? { angaben: input.angaben } : {}),
     core,
     ...(pairs.length ? { pairs } : {}),
   };

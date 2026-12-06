@@ -167,6 +167,29 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
     );
   }
   if (ctx.fictional) add("beteiligung", "Dies ist ein Beispiel mit erfundenen Inhalten, kein echtes Verfahren.");
+  // T1: who took part, as far as people said.
+  if (r.angaben && r.angaben.gemacht) {
+    const share = (o: Record<string, number>) =>
+      Object.entries(o)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) => `${k} ${Math.round((100 * n) / r.angaben!.gemacht)} %`)
+        .join(", ");
+    const parts = [
+      Object.keys(r.angaben.stadtteile).length ? `nach Stadtteil ${share(r.angaben.stadtteile)}` : "",
+      Object.keys(r.angaben.alter).length ? `nach Alter ${share(r.angaben.alter)}` : "",
+    ].filter(Boolean);
+    add(
+      "beteiligung",
+      `Freiwillige Angaben machten ${fmt(r.angaben.gemacht)} von ${fmt(r.angaben.von)} Teilnehmenden${parts.length ? `: ${parts.join("; ")}` : ""}.${r.angaben.fehlen.length ? ` Aus ${r.angaben.fehlen.length === 1 ? "dem Stadtteil" : "den Stadtteilen"} ${r.angaben.fehlen.join(", ")} hat niemand eine Angabe gemacht.` : ""}`,
+    );
+  }
+  // T4: the emergency brake.
+  if (r.notbremse) {
+    add(
+      "beteiligung",
+      `Die Stadt hat am ${new Date(r.notbremse.am).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })} die Notbremse gezogen: ${r.notbremse.grund.replace(/\.?$/, ".")} Ausgewertet sind deshalb nur die Stimmen von ${fmt(r.notbremse.basis)} ausgelosten oder mit Haushaltscode bestätigten Teilnehmenden; die Landkarte der Argumente gilt unverändert.`,
+    );
+  }
   if (ctx.editorialMode === "ki") add("beteiligung", "Neue Punkte hat die Maschine ohne menschliche Freigabe entschieden; die Redaktion hat Stichproben geprüft.");
   if (ctx.editorialMode === "zwei") add("beteiligung", "Jede neue Aussage und jede Änderung an einer Aussage haben zwei verschiedene Personen der Redaktion freigegeben.");
 
@@ -438,6 +461,18 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
       if (lot.tooFew) text += a.length && lot.bridges > 1 ? `; bei ${lot.tooFew === 1 ? "einer" : num(lot.tooFew)} haben zu wenige Ausgeloste abgestimmt` : ", weil zu wenige Ausgeloste abgestimmt haben";
       add("belastbarkeit", `${text}.`, r.statements.filter((x) => x.check?.lot?.status === "faellt").map((x) => x.nr));
     }
+    // T2: the same check among those who used a household code.
+    const confirmed = r.participation.confirmed ?? 0;
+    const withCheck = r.statements.filter((s) => s.category === "bruecke" && s.check?.confirmed);
+    if (confirmed && withCheck.length) {
+      const holds = withCheck.filter((s) => s.check!.confirmed!.status === "haelt").length;
+      const falls = withCheck.filter((s) => s.check!.confirmed!.status === "faellt");
+      add(
+        "belastbarkeit",
+        `Mit Haushaltscode haben ${fmt(confirmed)} Teilnehmende abgestimmt. Bei ihnen ${holds === 1 ? "trägt eine" : `tragen ${num(holds)}`} von ${num(withCheck.length)} Brücken${falls.length ? `, ${falls.length === 1 ? "eine trägt" : `${num(falls.length)} tragen`} nicht: ${falls.map((x) => `[A${x.nr}]`).join(", ")}` : ""}.`,
+        falls.map((x) => x.nr),
+      );
+    }
   }
   if (r.camps) {
     const s = r.camps.silhouette;
@@ -485,6 +520,29 @@ function smallConclusions(r: Ergebnis, ctx: ReportContext): Satz[] {
   if (ps.how) add("beteiligung", ps.how);
   if (ps.came) add("beteiligung", ps.came);
   if (ctx.fictional) add("beteiligung", "Dies ist ein Beispiel mit erfundenen Inhalten, kein echtes Verfahren.");
+  // T1: who took part, as far as people said.
+  if (r.angaben && r.angaben.gemacht) {
+    const share = (o: Record<string, number>) =>
+      Object.entries(o)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) => `${k} ${Math.round((100 * n) / r.angaben!.gemacht)} %`)
+        .join(", ");
+    const parts = [
+      Object.keys(r.angaben.stadtteile).length ? `nach Stadtteil ${share(r.angaben.stadtteile)}` : "",
+      Object.keys(r.angaben.alter).length ? `nach Alter ${share(r.angaben.alter)}` : "",
+    ].filter(Boolean);
+    add(
+      "beteiligung",
+      `Freiwillige Angaben machten ${fmt(r.angaben.gemacht)} von ${fmt(r.angaben.von)} Teilnehmenden${parts.length ? `: ${parts.join("; ")}` : ""}.${r.angaben.fehlen.length ? ` Aus ${r.angaben.fehlen.length === 1 ? "dem Stadtteil" : "den Stadtteilen"} ${r.angaben.fehlen.join(", ")} hat niemand eine Angabe gemacht.` : ""}`,
+    );
+  }
+  // T4: the emergency brake.
+  if (r.notbremse) {
+    add(
+      "beteiligung",
+      `Die Stadt hat am ${new Date(r.notbremse.am).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })} die Notbremse gezogen: ${r.notbremse.grund.replace(/\.?$/, ".")} Ausgewertet sind deshalb nur die Stimmen von ${fmt(r.notbremse.basis)} ausgelosten oder mit Haushaltscode bestätigten Teilnehmenden; die Landkarte der Argumente gilt unverändert.`,
+    );
+  }
   if (ctx.editorialMode === "ki") add("beteiligung", "Neue Punkte hat die Maschine ohne menschliche Freigabe entschieden; die Redaktion hat Stichproben geprüft.");
   if (ctx.editorialMode === "zwei") add("beteiligung", "Jede neue Aussage und jede Änderung an einer Aussage haben zwei verschiedene Personen der Redaktion freigegeben.");
 

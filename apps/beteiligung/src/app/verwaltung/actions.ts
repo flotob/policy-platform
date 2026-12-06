@@ -125,6 +125,8 @@ export async function saveProcess(id: string, _prev: ActionState, form: FormData
     // Exhausted after this many inputs without a new point (E3: set with the town; a small town gets few).
     saturationWindow: Math.min(500, Math.max(5, Number(field(form, "saturationWindow")) || campaign.params.saturationWindow)),
     rulesDecided: /^\d{4}-\d{2}-\d{2}$/.test(field(form, "rulesDecided")) ? field(form, "rulesDecided") : null,
+    // T1: the town's districts, one per line, at most 40.
+    stadtteile: [...new Set(field(form, "stadtteile").split("\n").map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 40),
   };
   // T5: a change to the rules after opening stays visible on the procedure's page.
   const rule = (p: CampaignParams) => JSON.stringify([p.doors, p.editorialMode, p.access, p.saturationWindow, p.end]);
@@ -228,6 +230,32 @@ export async function saveDocument(id: string, fileId: string, form: FormData): 
   revalidatePath(`/verwaltung/${id}`, "layout");
 }
 
+/**
+ * T4, the emergency brake (Stephan's v12; Florian 2026-12-06: pulled by hand by the town, with a reason).
+ * While the participation is open: the evaluation then counts only the drawn and the household-confirmed
+ * participants' votes; the report says so and why. It can be released again before closing.
+ */
+export async function pullBrake(id: string, form: FormData): Promise<void> {
+  const { staff, campaign } = await own(id);
+  const grund = field(form, "grund").slice(0, 400);
+  if (campaign.state !== "offen" || grund.length < 10) redirect(`/verwaltung/${id}/lagebild?bremse=grund#notbremse`);
+  const params: CampaignParams = { ...campaign.params, notbremse: { am: new Date().toISOString(), grund } };
+  await getDb().execute(sql`UPDATE campaigns SET params = ${JSON.stringify(params)}, updated_at = now() WHERE id = ${campaign.id}`);
+  await audit(staff.tenant.id, staff.user.id, "campaign.notbremse", campaign.id, { grund });
+  revalidatePath(`/verwaltung/${id}`, "layout");
+  redirect(`/verwaltung/${id}/lagebild#notbremse`);
+}
+
+export async function releaseBrake(id: string): Promise<void> {
+  const { staff, campaign } = await own(id);
+  if (campaign.state !== "offen") redirect(`/verwaltung/${id}/lagebild#notbremse`);
+  const params: CampaignParams = { ...campaign.params, notbremse: null };
+  await getDb().execute(sql`UPDATE campaigns SET params = ${JSON.stringify(params)}, updated_at = now() WHERE id = ${campaign.id}`);
+  await audit(staff.tenant.id, staff.user.id, "campaign.notbremse_geloest", campaign.id, {});
+  revalidatePath(`/verwaltung/${id}`, "layout");
+  redirect(`/verwaltung/${id}/lagebild#notbremse`);
+}
+
 /** After closing, the procedure stays as it was evaluated. */
 const SETTLED: CampaignState[] = ["auswertung", "bericht", "veroeffentlicht"];
 
@@ -305,10 +333,13 @@ export async function reproposeSkeleton(id: string): Promise<void> {
  */
 export async function generateInvites(id: string, _prev: ActionState, form: FormData): Promise<ActionState> {
   const { staff, campaign } = await own(id);
-  const kind = campaign.params.access === "einladung" && field(form, "kind") !== "gelost" ? "einladung" : "gelost";
+  const asked = field(form, "kind");
+  // T2: household codes for any procedure; invitations only where access needs them.
+  const kind = asked === "haushalt" ? "haushalt" : campaign.params.access === "einladung" && asked !== "gelost" ? "einladung" : "gelost";
   const values = { kind };
   const count = Math.round(Number(field(form, "count")));
-  if (!Number.isFinite(count) || count < 1 || count > 5000) return { error: "Zwischen 1 und 5000 Codes auf einmal.", values };
+  const max = kind === "haushalt" ? 50000 : 5000;
+  if (!Number.isFinite(count) || count < 1 || count > max) return { error: `Zwischen 1 und ${max} Codes auf einmal.`, values };
   const codes = Array.from({ length: count }, () => inviteCode());
   const db = getDb();
   await db.transaction(async (tx) => {

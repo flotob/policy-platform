@@ -32,6 +32,12 @@ export interface CampaignParams {
   rulesDecided: string | null;
   /** The last time the rules changed after the participation had opened (T5; shown on the page). */
   rulesChangedAt: string | null;
+  /** T2: how many persons may use one household code (Florian 2026-12-06: five, the town can change it). */
+  householdMax: number;
+  /** T1: the town's districts for the voluntary details; empty = only the age group is asked. */
+  stadtteile: string[];
+  /** T4: the emergency brake, pulled by the town: only drawn and confirmed votes count, with the reason. */
+  notbremse: { am: string; grund: string } | null;
 }
 
 export const DEFAULT_PARAMS: CampaignParams = {
@@ -47,7 +53,13 @@ export const DEFAULT_PARAMS: CampaignParams = {
   access: "offen",
   rulesDecided: null,
   rulesChangedAt: null,
+  householdMax: 5,
+  stadtteile: [],
+  notbremse: null,
 };
+
+/** T1: the age groups of the voluntary details. */
+export const ALTERSGRUPPEN = ["unter 18", "18 bis 29", "30 bis 44", "45 bis 64", "65 und älter"] as const;
 
 export function paramsOf(stored: unknown): CampaignParams {
   const p = (stored && typeof stored === "object" ? stored : {}) as Partial<CampaignParams>;
