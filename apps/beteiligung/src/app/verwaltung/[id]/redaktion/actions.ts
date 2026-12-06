@@ -13,6 +13,7 @@ import {
   OWN_QUESTION,
   type NodeFields,
 } from "@policy/pipeline/kern";
+import { sql } from "@policy/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -22,6 +23,7 @@ import { QUESTIONS, STEPS } from "@/lib/params";
 import { decideReport } from "@/lib/meldungen";
 import { getNode, skeletonRecommended } from "@/lib/redaktion";
 import { requireEditor } from "@/lib/session";
+import { secondStep } from "@/lib/zwei";
 import { REJECT, type RejectKey } from "@/lib/vocab";
 
 /** The editor's own campaign, or back to the list: never another municipality's. */
@@ -33,6 +35,13 @@ async function ctx(id: string) {
 }
 
 type Ctx = Awaited<ReturnType<typeof ctx>>;
+
+/** One person's half of a two-person decision, in the log (the completed decision logs itself). */
+async function log(x: Ctx, action: string, nodeId: string, payload: unknown) {
+  await x.db.execute(sql`
+    INSERT INTO audit_log (tenant_id, actor, action, subject_kind, subject_id, payload)
+    VALUES (${x.staff.tenant.id}, ${x.actor}, ${action}, 'map_point', ${nodeId}, ${JSON.stringify(payload)})`);
+}
 
 /** Run a decision; a refused one comes back as a message on the same item. Votes that follow from the moves are recounted. */
 async function decide(x: Ctx, back: string, run: () => Promise<unknown>, next?: string): Promise<never> {
@@ -85,6 +94,15 @@ export async function releaseNodeAction(id: string, nodeId: string, form: FormDa
   const edits = fieldsFrom(form, node.rolle);
   const back = `punkt=${nodeId}`;
   if (typeof edits === "string") redirect(`${base}?${back}&fehler=${encodeURIComponent(edits)}`);
+  // Mode "zwei": the first person's release waits for a second, different person with the same wording.
+  if (campaign.params.editorialMode === "zwei" && node.status === "draft") {
+    const s = await secondStep(nodeId, actor, "freigabe", edits);
+    if (s.step !== "zweite") {
+      await log(x, "kern.node.release_first", nodeId, { step: s.step, edits });
+      revalidatePath(`/verwaltung/${id}`, "layout");
+      redirect(`${base}?${back}&zwei=${s.step === "erste" ? "erste" : s.step === "gegenvorschlag" ? "gegen" : "selbst"}`);
+    }
+  }
   await decide(x, back, () => releaseNode(db, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits }));
 }
 
@@ -98,7 +116,8 @@ export async function releaseNodeAction(id: string, nodeId: string, form: FormDa
 export async function releaseRecommendedSkeleton(id: string): Promise<void> {
   const x = await ctx(id);
   const { campaign, actor, db, base } = x;
-  if (campaign.params.editorialMode === "mensch") redirect(base);
+  // One click for many releases fits only where the machine's recommendation counts; never with two persons.
+  if (campaign.params.editorialMode === "mensch" || campaign.params.editorialMode === "zwei") redirect(base);
   const nodes = await skeletonRecommended(campaign.consultationId);
   await decide(x, "", async () => {
     for (const n of nodes) {
@@ -113,13 +132,23 @@ export async function releaseRecommendedSkeleton(id: string): Promise<void> {
 }
 
 export async function editNodeAction(id: string, nodeId: string, form: FormData): Promise<void> {
-  const { campaign, actor, db } = await ctx(id);
+  const x = await ctx(id);
+  const { campaign, actor, db } = x;
   const base = `/verwaltung/${id}/punkte`;
   const node = await getNode(campaign.consultationId, nodeId);
   if (!node) redirect(base);
   if (campaign.state !== "vorbereitung" && campaign.state !== "offen") redirect(`${base}?fehler=${encodeURIComponent("Nach der Beteiligung bleiben die Aussagen, wie sie abgestimmt wurden.")}`);
   const edits = fieldsFrom(form, node.rolle);
   if (typeof edits === "string") redirect(`${base}?bearbeiten=${nodeId}&fehler=${encodeURIComponent(edits)}#p-${nodeId}`);
+  // Mode "zwei": a change to a statement waits for a second person who agrees with the same change.
+  if (campaign.params.editorialMode === "zwei" && node.status === "released") {
+    const s = await secondStep(nodeId, actor, "aenderung", edits);
+    if (s.step !== "zweite") {
+      await log(x, "kern.node.edit_first", nodeId, { step: s.step, edits });
+      revalidatePath(`/verwaltung/${id}`, "layout");
+      redirect(`${base}?fehler=${encodeURIComponent(s.message)}#p-${nodeId}`);
+    }
+  }
   try {
     await editNode(db, { tenantId: campaign.tenantId, consultationId: campaign.consultationId, nodeId, actor, edits, newVersion: campaign.state === "offen" });
     await syncDerivedVotes(db, campaign.consultationId);

@@ -7,7 +7,7 @@
 import { QUESTION_STEPS, type QuestionKey as KernQuestionKey, type StepKey as KernStepKey } from "@policy/pipeline/kern/modell";
 
 /** Who decides in the editorial queue (Florian 2026-10-25: a human gate, with an AI mode). */
-export type EditorialMode = "mensch" | "assistiert" | "ki";
+export type EditorialMode = "mensch" | "zwei" | "assistiert" | "ki";
 
 export interface CampaignParams {
   /** Door 1 vote, door 2 short statement (two sentences), door 3 full statement with attachments. */
@@ -52,6 +52,10 @@ export const EDITORIAL_MODES: Record<EditorialMode, { label: string; text: strin
   mensch: {
     label: "Redaktion entscheidet",
     text: "Jeder neue Punkt wird von einem Menschen aus Ihrer Verwaltung geprüft und freigegeben. Die Maschine macht Vorschläge.",
+  },
+  zwei: {
+    label: "Zwei Personen geben frei",
+    text: "Wie „Redaktion entscheidet“, aber jeder neue Punkt und jede Änderung an einem Punkt braucht die Freigabe von zwei verschiedenen Personen. Dafür braucht Ihre Redaktion mindestens zwei Konten.",
   },
   assistiert: {
     label: "Maschine schlägt vor, Redaktion bestätigt",

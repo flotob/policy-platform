@@ -41,11 +41,18 @@ function kindOf(n: Node): string {
 }
 
 /** The machine's recommendation in the words of the mode: a hint, a default, or why it stayed with a person. */
+/** What happened after a release in mode "zwei" (lib/zwei.ts). */
+const ZWEI = {
+  erste: "Freigegeben, als erste von zwei Personen. Der Punkt kommt zur Abstimmung, sobald eine zweite Person zustimmt.",
+  gegen: "Sie haben etwas geändert. Das ist jetzt ein neuer Vorschlag: Die andere Person muss Ihrer Fassung zustimmen.",
+  selbst: "Sie haben schon freigegeben. Die zweite Freigabe gibt eine andere Person aus der Redaktion.",
+} as const;
+
 function Recommendation({ node, mode }: { node: Node; mode: EditorialMode }) {
   const r = node.review;
   if (!r) return null;
   const flags = r.flags.map((f) => FLAG[f as keyof typeof FLAG] ?? f);
-  if (mode === "mensch") {
+  if (mode === "mensch" || mode === "zwei") {
     if (!flags.length) return null;
     return (
       <div className="rec">
@@ -121,7 +128,7 @@ export default async function Redaktion({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ punkt?: string; beitrag?: string; fehler?: string; meldung?: string }>;
+  searchParams: Promise<{ punkt?: string; beitrag?: string; fehler?: string; meldung?: string; zwei?: string }>;
 }) {
   const staff = await requireStaff();
   const { id } = await params;
@@ -130,6 +137,9 @@ export default async function Redaktion({
   if (!campaign) notFound();
   const canDecide = staff.role !== "betrachter";
   const mode = campaign.params.editorialMode;
+  const me = `user:${staff.user.id}`;
+  // With people deciding ("mensch", "zwei") the machine's recommendation is a hint, not a one-click default.
+  const hintsOnly = mode === "mensch" || mode === "zwei";
   const [queue, all, reports] = await Promise.all([loadQueue(campaign.consultationId), listNodes(campaign.consultationId), openReports(campaign)]);
   const total = queueSize(queue);
   const recommended = queue.skeleton.filter((n) => n.review?.verdict === "release" && !n.review.flags.includes("personal_data")).length;
@@ -154,7 +164,7 @@ export default async function Redaktion({
         current: node?.id === n.id,
         title: n.label,
         meta: n.rolle === "schluss" ? "Die Maßnahme selbst" : `${stepLabel(n.schritt).replace(/:.*/, "")} · ${TYP[n.typ].label}`,
-        mark: mode !== "mensch" ? n.review?.verdict : undefined,
+        mark: !hintsOnly ? n.review?.verdict : undefined,
       })),
     },
     {
@@ -164,7 +174,7 @@ export default async function Redaktion({
         current: node?.id === n.id,
         title: n.label,
         meta: `${n.senders.length} ${n.senders.length === 1 ? "Absender" : "Absender"}${n.disagree ? ` · ${n.disagree} widerspricht` : ""}`,
-        mark: mode !== "mensch" ? n.review?.verdict : undefined,
+        mark: !hintsOnly ? n.review?.verdict : undefined,
       })),
     },
     {
@@ -254,7 +264,7 @@ export default async function Redaktion({
                   <h2>
                     {r.title} <span className="num muted">{r.items.length}</span>
                   </h2>
-                  {r.title === "Startgerüst" && canDecide && mode !== "mensch" && recommended > 0 ? (
+                  {r.title === "Startgerüst" && canDecide && !hintsOnly && recommended > 0 ? (
                     <form action={releaseRecommendedSkeleton.bind(null, id)} className="rd-bulk">
                       <button type="submit" className="btn btn-small">
                         Wie empfohlen freigeben ({recommended})
@@ -286,6 +296,14 @@ export default async function Redaktion({
 
         <section className="rd-detail" aria-live="polite">
           {sp.fehler ? <p className="notice rd-error">{sp.fehler}</p> : null}
+          {sp.zwei && sp.zwei in ZWEI ? <p className="notice">{ZWEI[sp.zwei as keyof typeof ZWEI]}</p> : null}
+          {mode === "zwei" && node?.status === "draft" && node.pendingSecond ? (
+            <p className="notice small">
+              {node.pendingSecond.by === me ? "Sie haben" : "Eine andere Person aus der Redaktion hat"} diesen Punkt am{" "}
+              {new Date(node.pendingSecond.at).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} freigegeben. Es fehlt die
+              Freigabe einer zweiten Person{node.pendingSecond.by === me ? "" : ": Ihre, wenn Sie der Fassung zustimmen"}.
+            </p>
+          ) : null}
 
           {node ? (
             node.status !== "draft" ? (
@@ -314,7 +332,15 @@ export default async function Redaktion({
                     key={node.id}
                     node={node}
                     action={releaseNodeAction.bind(null, id, node.id)}
-                    submitLabel={mode !== "mensch" && node.review?.verdict === "release" ? "Vorschlag übernehmen: freigeben" : "Freigeben"}
+                    submitLabel={
+                      mode === "zwei"
+                        ? node.pendingSecond && node.pendingSecond.by !== me
+                          ? "Zweite Freigabe geben"
+                          : "Freigeben, erste von zwei"
+                        : !hintsOnly && node.review?.verdict === "release"
+                          ? "Vorschlag übernehmen: freigeben"
+                          : "Freigeben"
+                    }
                     hint={moves.length ? `Mit der Freigabe ${moves.length === 1 ? "gehört der Beitrag" : `gehören die ${moves.length} Beiträge`} unten zu diesem Punkt.` : undefined}
                   />
                 ) : (
@@ -419,7 +445,7 @@ export default async function Redaktion({
                 ) : null}
 
                 {canDecide && node.rolle !== "schluss" ? (
-                  <details className="rd-sec rd-reject" open={mode !== "mensch" && node.review?.verdict === "reject"}>
+                  <details className="rd-sec rd-reject" open={!hintsOnly && node.review?.verdict === "reject"}>
                     <summary>Verwerfen</summary>
                     <form action={rejectNodeAction.bind(null, id, node.id)} className="rd-reject-form">
                       <select name="reason" className="select" aria-label="Grund">
@@ -430,7 +456,7 @@ export default async function Redaktion({
                         ))}
                       </select>
                       <button type="submit" className="btn btn-quiet">
-                        {mode !== "mensch" && node.review?.verdict === "reject" ? "Vorschlag übernehmen: verwerfen" : "Verwerfen"}
+                        {!hintsOnly && node.review?.verdict === "reject" ? "Vorschlag übernehmen: verwerfen" : "Verwerfen"}
                       </button>
                     </form>
                     <p className="small muted">Verworfene Beiträge bleiben im Protokoll, kommen aber nicht in die Abstimmung.</p>

@@ -77,7 +77,7 @@ export interface ReportContext {
   measure: string;
   questions: { key: string; label: string }[];
   fictional: boolean;
-  editorialMode: "mensch" | "assistiert" | "ki";
+  editorialMode: "mensch" | "zwei" | "assistiert" | "ki";
   resultVersion: number;
   descriptions?: (string | null)[] | null;
 }
@@ -168,6 +168,7 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
   }
   if (ctx.fictional) add("beteiligung", "Dies ist ein Beispiel mit erfundenen Inhalten, kein echtes Verfahren.");
   if (ctx.editorialMode === "ki") add("beteiligung", "Neue Punkte hat die Maschine ohne menschliche Freigabe entschieden; die Redaktion hat Stichproben geprüft.");
+  if (ctx.editorialMode === "zwei") add("beteiligung", "Jede neue Aussage und jede Änderung an einer Aussage haben zwei verschiedene Personen der Redaktion freigegeben.");
 
   // Die Lager: what a camp is, which ones there are, who is in none, who stands close to whom.
   if (r.camps) {
@@ -485,6 +486,7 @@ function smallConclusions(r: Ergebnis, ctx: ReportContext): Satz[] {
   if (ps.came) add("beteiligung", ps.came);
   if (ctx.fictional) add("beteiligung", "Dies ist ein Beispiel mit erfundenen Inhalten, kein echtes Verfahren.");
   if (ctx.editorialMode === "ki") add("beteiligung", "Neue Punkte hat die Maschine ohne menschliche Freigabe entschieden; die Redaktion hat Stichproben geprüft.");
+  if (ctx.editorialMode === "zwei") add("beteiligung", "Jede neue Aussage und jede Änderung an einer Aussage haben zwei verschiedene Personen der Redaktion freigegeben.");
 
   const root = r.statements.find((s) => s.rolle === "schluss");
   add(

@@ -33,6 +33,7 @@ export async function periodOf(c: Campaign): Promise<string | null> {
 export function methodParagraphs(c: Campaign, r: Ergebnis): string[] {
   const made = {
     mensch: "Jede Eingabe wurde in einzelne Aussagen zerlegt, von einem Sprachmodell vorgeschlagen und von der Redaktion einzeln freigegeben.",
+    zwei: "Jede Eingabe wurde in einzelne Aussagen zerlegt und von einem Sprachmodell vorgeschlagen; jede neue Aussage haben zwei verschiedene Personen der Redaktion freigegeben.",
     assistiert: "Jede Eingabe wurde in einzelne Aussagen zerlegt; ein Sprachmodell hat vorgeschlagen und vorläufig entschieden, die Redaktion hat jede Entscheidung bestätigt oder korrigiert.",
     ki: "Jede Eingabe wurde in einzelne Aussagen zerlegt; neue Punkte hat die Maschine ohne menschliche Freigabe entschieden, die Redaktion hat Stichproben geprüft. Die Behauptungen der Stadt hat die Redaktion selbst freigegeben.",
   }[c.params.editorialMode];

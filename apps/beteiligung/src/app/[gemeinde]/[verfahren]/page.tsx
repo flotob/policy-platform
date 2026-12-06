@@ -67,7 +67,9 @@ export default async function Einstieg({
   const machine =
     c.params.editorialMode === "ki"
       ? "Ein Sprachmodell liest jeden Beitrag und sortiert ihn ein. Über neue Punkte entscheidet es selbst; die Redaktion der Stadt prüft Stichproben. Bewerten tut es nichts: Wertungsfragen entscheiden Menschen."
-      : "Ein Sprachmodell liest jeden Beitrag und schlägt vor, wohin er gehört. Was zur Abstimmung kommt, entscheidet ein Mensch aus der Redaktion der Stadt. Wertungsfragen entscheidet die Maschine nie.";
+      : c.params.editorialMode === "zwei"
+        ? "Ein Sprachmodell liest jeden Beitrag und schlägt vor, wohin er gehört. Was zur Abstimmung kommt, geben zwei Menschen aus der Redaktion der Stadt frei. Wertungsfragen entscheidet die Maschine nie."
+        : "Ein Sprachmodell liest jeden Beitrag und schlägt vor, wohin er gehört. Was zur Abstimmung kommt, entscheidet ein Mensch aus der Redaktion der Stadt. Wertungsfragen entscheidet die Maschine nie.";
   // A start date already past on a campaign that is not open yet says nothing useful.
   const upcoming = c.params.start && new Date(c.params.start) > new Date() ? new Date(c.params.start) : null;
   const start = upcoming ? day.format(upcoming) : null;

@@ -52,7 +52,7 @@ import { KERN_SHORT_FAMILY, shortMovesJsonSchema, shortMovesOutput, shortPrompt 
 import { readScan } from "./ocr.ts";
 import { extractFileText } from "./text.ts";
 
-export type EditorialMode = "mensch" | "assistiert" | "ki";
+export type EditorialMode = "mensch" | "zwei" | "assistiert" | "ki";
 
 export interface KernCampaign {
   id: string;

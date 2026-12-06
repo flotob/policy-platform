@@ -31,6 +31,8 @@ export interface Node {
   einwand: string | null;
   review: NodeReview | null;
   releasedBy: string | null;
+  /** Mode "zwei": what one person released or changed and waits for a second (lib/zwei.ts). */
+  pendingSecond: { by: string; at: string; kind: "freigabe" | "aenderung" } | null;
   createdAt: string;
   /** Moves that belong to the node (linked or waiting with it), by stance. */
   agree: number;
@@ -86,6 +88,9 @@ function toNode(r: Row): Node {
     einwand: (r.einwand as string | null) ?? null,
     review: (r.review as NodeReview | null) ?? null,
     releasedBy: (r.released_by as string | null) ?? null,
+    pendingSecond: (r.zweite_freigabe as { done?: boolean; by: string; at: string; kind: "freigabe" | "aenderung" } | null)?.done
+      ? null
+      : ((r.zweite_freigabe as { by: string; at: string; kind: "freigabe" | "aenderung" } | null) ?? null),
     createdAt: String(r.created_at),
     agree: Number(r.agree ?? 0),
     disagree: Number(r.disagree ?? 0),

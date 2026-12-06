@@ -78,8 +78,8 @@ interface MoveView {
 }
 
 /** What became of one argument, in the words of Stephan's Laufzettel. */
-/** Where the procedure stands after the vote: closed, report out, council decided. */
-type After = { state: string; decision: PublicDecision | null };
+/** Where the procedure stands after the vote: closed, report out, council decided — and whether two persons release (mode "zwei"). */
+type After = { state: string; decision: PublicDecision | null; twoPersons?: boolean };
 
 /**
  * The fifth station (Stephan, paper v10, "Der Rückweg"): what the council made of the point. Before
@@ -139,7 +139,7 @@ function Fate({ m, base, token, short, after }: { m: MoveView; base: string; tok
     body = n?.status === "released" ? `Die Frage ist, ob er zu Punkt ${n.ord} gehört.` : "Sobald entschieden ist, steht es hier.";
   } else if (own) {
     head = `Ihr Punkt ist jetzt Punkt ${n.ord}`;
-    body = `${m.decidedBy?.startsWith("ki") ? "Die Maschine hat ihn" : "Ein Mensch aus der Redaktion hat ihn"} geprüft und als neuen Punkt angelegt.${n.releasedAt ? ` Seit dem ${date.format(new Date(n.releasedAt))} stimmen andere darüber ab.` : ""}`;
+    body = `${m.decidedBy?.startsWith("ki") ? "Die Maschine hat ihn" : after.twoPersons ? "Zwei Menschen aus der Redaktion haben ihn" : "Ein Mensch aus der Redaktion hat ihn"} geprüft und als neuen Punkt angelegt.${n.releasedAt ? ` Seit dem ${date.format(new Date(n.releasedAt))} stimmen andere darüber ab.` : ""}`;
   } else if (m.stance === -1) {
     head = `Ihr Punkt zählt als Widerspruch zu Punkt ${n.ord}`;
     body = "Er sagt das Gegenteil einer Aussage, die schon zur Abstimmung steht. Ihre Stimme zählt dort als Ablehnung.";
@@ -343,7 +343,11 @@ export default async function Laufzettel({
   const isShort = s.door === "statement";
   // Several files sent together: each has its own slip, all share its number.
   const batch = isShort ? [] : await batchTokens(c.consultationId, token);
-  const after: After = { state: c.state, decision: c.state === "veroeffentlicht" ? await publicDecision(c.id) : null };
+  const after: After = {
+    state: c.state,
+    decision: c.state === "veroeffentlicht" ? await publicDecision(c.id) : null,
+    twoPersons: c.params.editorialMode === "zwei",
+  };
   const confirmed = (s.decided as { answer?: string } | null)?.answer === "ja";
   // This browser's other points and statements in the procedure (not the files sent together with this one: listed above).
   const me = await getParticipant(c);

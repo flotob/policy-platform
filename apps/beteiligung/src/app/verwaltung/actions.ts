@@ -120,7 +120,7 @@ export async function saveProcess(id: string, _prev: ActionState, form: FormData
     doors,
     start,
     end,
-    editorialMode: (["mensch", "assistiert", "ki"] as const).includes(mode) ? mode : DEFAULT_PARAMS.editorialMode,
+    editorialMode: (["mensch", "zwei", "assistiert", "ki"] as const).includes(mode) ? mode : DEFAULT_PARAMS.editorialMode,
     access: field(form, "access") === "einladung" ? "einladung" : "offen",
   };
   await getDb().execute(sql`UPDATE campaigns SET params = ${JSON.stringify(params)}, updated_at = now() WHERE id = ${campaign.id}`);
