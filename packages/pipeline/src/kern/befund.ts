@@ -57,6 +57,8 @@ export interface NodeIn {
   frage: string | null;
   richtung: Richtung | null;
   version: number;
+  /** The town's own source for a premise (B3): counts as evidence for it, once. */
+  belegId?: string | null;
 }
 
 /** Where a quote comes from, as the source chain shows it (Bericht → Aussage → Zitat → Original). */
@@ -596,6 +598,12 @@ export function evaluate(input: EvaluateInput): Ergebnis {
     // evidence without a register entry counts per passage, as before.
     const evidence: StatementOut["evidence"] = { dafuer: {}, dagegen: {} };
     const cited = new Map<string, SourceOut>();
+    // B3: the town's own source for its premise — evidence for the statement, counted once like any source.
+    const own = n.belegId ? belegById.get(n.belegId) : undefined;
+    if (own) {
+      cited.set(`dafuer|${own.id}`, { id: own.id, art: own.art, titel: own.titel, herausgeber: own.herausgeber, jahr: own.jahr, link: own.link, confirmed: own.confirmed, seite: "dafuer", nennungen: 1 });
+      evidence.dafuer[own.art] = (evidence.dafuer[own.art] ?? 0) + 1;
+    }
     for (const m of ms) {
       const seite = m.stance === 1 ? "dafuer" : "dagegen";
       const side = evidence[seite];
@@ -612,7 +620,7 @@ export function evaluate(input: EvaluateInput): Ergebnis {
       }
       side[b] = (side[b] ?? 0) + 1;
     }
-    const proven = ms.some((m) => m.beleg && PROOF.includes(m.beleg));
+    const proven = !!own || ms.some((m) => m.beleg && PROOF.includes(m.beleg));
     const known = cc.filter((c) => c.seen >= MIN_CAMP_VOTES).map((c) => pct(c.agree, c.seen));
     const category = profile === "ohne" ? "offen" : categoryOf(profile, n.typ, readings, proven);
 

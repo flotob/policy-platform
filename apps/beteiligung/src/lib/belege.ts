@@ -88,10 +88,12 @@ export async function openBelege(consultationId: string): Promise<number> {
  * person's own measurements may carry their name in the title ("Messungen von …"). Such sources still
  * count; they are only not named.
  */
-export const PUBLIC_SOURCE = sql`EXISTS (
+export const PUBLIC_SOURCE = sql`(EXISTS (
   SELECT 1 FROM moves pm JOIN belege pb ON pb.id = pm.beleg_id JOIN submissions ps ON ps.id = pm.submission_id
   WHERE COALESCE(pb.merged_into, pb.id) = r.id AND pm.state <> 'verworfen'
-    AND ps.author_org IS NOT NULL AND COALESCE(ps.author_type, '') <> 'privat')`;
+    AND ps.author_org IS NOT NULL AND COALESCE(ps.author_type, '') <> 'privat')
+  -- The town's own sources (B3) are public by nature.
+  OR EXISTS (SELECT 1 FROM map_points pn JOIN belege pb ON pb.id = pn.beleg_id WHERE COALESCE(pb.merged_into, pb.id) = r.id))`;
 
 /** Confirmed sources that may be named, cited by the given statements: for the voting card. */
 export async function sourcesOf(nodeIds: string[]): Promise<Map<string, { titel: string; herausgeber: string | null; jahr: number | null; link: string | null }[]>> {

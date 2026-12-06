@@ -40,6 +40,7 @@ import {
   SKELETON_SYSTEM,
   type KernContext,
   type MoveOutput,
+  type SkeletonOutput,
   type QuestionKey,
   type StepKey,
 } from "./prompts.ts";
@@ -73,6 +74,50 @@ export interface KernDeps {
 
 type Row = Record<string, unknown>;
 
+
+/** B3: the town's draft and documents as text (scans read by the machine), for the skeleton. */
+async function townDocuments(deps: KernDeps, c: KernCampaign): Promise<{ name: string; text: string }[]> {
+  const files = await deps.db.execute(sql`
+    SELECT filename, mime, content FROM campaign_files WHERE campaign_id = ${c.id} AND role IN ('entwurf', 'unterlage')
+    ORDER BY role = 'entwurf' DESC, created_at`);
+  const out: { name: string; text: string }[] = [];
+  for (const f of files.rows as Row[]) {
+    try {
+      const text = await extractFileText(new Uint8Array(f.content as Buffer), f.filename as string, (f.mime as string | null) ?? null, readScan(deps.llm));
+      if (text.trim()) out.push({ name: f.filename as string, text });
+    } catch (e) {
+      // A document that cannot be read is left out of the skeleton; the town still sees it in its list.
+      deps.log(`skeleton: ${f.filename as string} not readable (${(e as Error).message})`);
+    }
+  }
+  return out;
+}
+
+/**
+ * B3: where a premise stands — its passage in the justification or a document, kept only when it is really
+ * there (verbatim) — and the town's own source behind it, as an entry of the evidence register.
+ */
+async function premiseSource(
+  tx: Pick<Db, "execute">,
+  c: KernCampaign,
+  nodeId: string,
+  p: SkeletonOutput["praemissen"][number],
+  documents: { name: string; text: string }[],
+): Promise<void> {
+  // The justification is the summary plus the four steps' texts; a document is searched on its own.
+  const where = p.datei
+    ? documents.find((d) => d.name === p.datei)?.text
+    : [c.context.justification ?? "", ...c.context.steps.map((x) => x.these)].filter(Boolean).join("\n\n");
+  const found = p.zitat && where ? locateQuote(where, p.zitat) : null;
+  const stelle = found && where ? { zitat: where.slice(found.start, found.end), datei: p.datei ?? null } : null;
+  if (stelle) await tx.execute(sql`UPDATE map_points SET proposal = proposal || ${JSON.stringify({ stelle })}::jsonb WHERE id = ${nodeId}`);
+  const q = p.quelle;
+  if (!q) return;
+  const r = await tx.execute(sql`
+    INSERT INTO belege (tenant_id, consultation_id, art, titel, herausgeber, jahr, link, created_by)
+    VALUES (${c.tenantId}, ${c.consultationId}, ${q.art}, ${q.titel}, ${q.herausgeber}, ${q.jahr}, ${q.link}, 'stadt') RETURNING id`);
+  await tx.execute(sql`UPDATE map_points SET beleg_id = ${(r.rows[0] as Row).id as string} WHERE id = ${nodeId}`);
+}
 
 /** What the town wrote, as a fingerprint: a changed justification makes the skeleton stale. */
 export function justificationHash(c: KernContext): string {
@@ -124,7 +169,11 @@ export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<
     SELECT 1 FROM map_points WHERE consultation_id = ${c.consultationId} AND rolle IN ('schluss', 'praemisse') AND status = 'released' LIMIT 1`);
   if (released.rows.length) throw new Error("Das Startgerüst ist schon (teilweise) freigegeben; es wird nicht mehr automatisch ersetzt.");
 
-  const { output } = await deps.llm.generateStructured({ system: SKELETON_SYSTEM, prompt: skeletonPrompt(c.context), schema: skeletonJsonSchema });
+  // B3: the town's own documents are read too — to point each premise at its passage and to take the
+  // town's own figures and studies into the evidence register.
+  const documents = await townDocuments(deps, c);
+  const context = { ...c.context, documents };
+  const { output } = await deps.llm.generateStructured({ system: SKELETON_SYSTEM, prompt: skeletonPrompt(context), schema: skeletonJsonSchema });
   const sk = skeletonOutput.parse(output);
   const actor = "ki-skelett";
 
@@ -158,6 +207,15 @@ export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<
         await tx.execute(sql`UPDATE moves SET map_point_id = ${id}, stance = 1, route = 'neu' WHERE id = ${m.id as string}`);
       }
     }
+    // The town's sources of a replaced draft go with it, unless something else still cites them.
+    await tx.execute(sql`
+      UPDATE map_points SET beleg_id = NULL
+      WHERE consultation_id = ${c.consultationId} AND rolle IN ('schluss', 'praemisse') AND status = 'rejected' AND beleg_id IS NOT NULL`);
+    await tx.execute(sql`
+      DELETE FROM belege b WHERE b.consultation_id = ${c.consultationId} AND b.created_by = 'stadt'
+        AND NOT EXISTS (SELECT 1 FROM map_points p WHERE p.beleg_id = b.id)
+        AND NOT EXISTS (SELECT 1 FROM moves m WHERE m.beleg_id = b.id)
+        AND NOT EXISTS (SELECT 1 FROM belege x WHERE x.merged_into = b.id)`);
     const schluss = await createNode(tx, {
       tenantId: c.tenantId,
       consultationId: c.consultationId,
@@ -188,6 +246,7 @@ export async function proposeSkeleton(deps: KernDeps, c: KernCampaign): Promise<
         einwand: null,
       });
       created.push({ id, text: p.aussage });
+      await premiseSource(tx, c, id, p, documents);
     }
     const hash = justificationHash(c.context);
     await audit(tx, { tenantId: c.tenantId, actor, action: "kern.skeleton", subjectKind: "campaign", subjectId: c.id, payload: { nodes: created.length, hash } });
@@ -756,9 +815,11 @@ export async function machineDecides(deps: KernDeps, c: KernCampaign): Promise<{
   await db.execute(sql`
     UPDATE belege r SET status = 'bestaetigt', decided_by = ${actor}, decided_at = now()
     WHERE r.consultation_id = ${c.consultationId} AND r.status = 'vorschlag' AND r.merged_into IS NULL
-      AND EXISTS (SELECT 1 FROM moves pm JOIN belege pb ON pb.id = pm.beleg_id JOIN submissions ps ON ps.id = pm.submission_id
-                  WHERE COALESCE(pb.merged_into, pb.id) = r.id AND pm.state <> 'verworfen'
-                    AND ps.author_org IS NOT NULL AND COALESCE(ps.author_type, '') <> 'privat')`);
+      AND (EXISTS (SELECT 1 FROM moves pm JOIN belege pb ON pb.id = pm.beleg_id JOIN submissions ps ON ps.id = pm.submission_id
+                   WHERE COALESCE(pb.merged_into, pb.id) = r.id AND pm.state <> 'verworfen'
+                     AND ps.author_org IS NOT NULL AND COALESCE(ps.author_type, '') <> 'privat')
+           -- The town's own sources (B3).
+           OR EXISTS (SELECT 1 FROM map_points pn JOIN belege pb ON pb.id = pn.beleg_id WHERE COALESCE(pb.merged_into, pb.id) = r.id))`);
   deps.log(`machine decided: ${JSON.stringify(out)}`);
   return out;
 }

@@ -75,7 +75,10 @@ const dateDe = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString("de-D
 async function loadInput(c: Campaign): Promise<EvaluateInput> {
   const [nodes, moves, votes, participants, sat, counts, senders, belege] = await Promise.all([
     rows(sql`
-      SELECT id, ord, text, typ, rolle, schritt, frage, richtung, version FROM map_points
+      SELECT id, ord, text, typ, rolle, schritt, frage, richtung, version,
+        -- B3: the town's own source for a premise (merges are flat; a discarded one is none).
+        (SELECT r.id FROM belege b JOIN belege r ON r.id = COALESCE(b.merged_into, b.id) WHERE b.id = map_points.beleg_id AND r.status <> 'verworfen') AS beleg_root
+      FROM map_points
       WHERE consultation_id = ${c.consultationId} AND rolle IS NOT NULL AND status = 'released'`),
     rows(sql`
       SELECT m.id, m.map_point_id, m.stance, m.richtung, m.schritt, m.frage, m.beleg, m.aussage, m.quote, m.span_start, m.span_end, m.flags, m.decided_by,
@@ -130,6 +133,7 @@ async function loadInput(c: Campaign): Promise<EvaluateInput> {
         frage: (n.frage as string | null) ?? null,
         richtung: (n.richtung as NodeIn["richtung"]) ?? null,
         version: Number(n.version),
+        belegId: (n.beleg_root as string | null) ?? null,
       }),
     ),
     moves: moves.map(

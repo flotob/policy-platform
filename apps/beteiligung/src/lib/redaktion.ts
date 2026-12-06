@@ -31,6 +31,8 @@ export interface Node {
   einwand: string | null;
   review: NodeReview | null;
   releasedBy: string | null;
+  /** B3: where a premise stands in the town's justification or one of its documents, verbatim. */
+  stelle: { zitat: string; datei: string | null } | null;
   /** Mode "zwei": what one person released or changed and waits for a second (lib/zwei.ts). */
   pendingSecond: { by: string; at: string; kind: "freigabe" | "aenderung" } | null;
   createdAt: string;
@@ -88,6 +90,7 @@ function toNode(r: Row): Node {
     einwand: (r.einwand as string | null) ?? null,
     review: (r.review as NodeReview | null) ?? null,
     releasedBy: (r.released_by as string | null) ?? null,
+    stelle: ((r.proposal as { stelle?: { zitat: string; datei: string | null } } | null)?.stelle ?? null),
     pendingSecond: (r.zweite_freigabe as { done?: boolean; by: string; at: string; kind: "freigabe" | "aenderung" } | null)?.done
       ? null
       : ((r.zweite_freigabe as { by: string; at: string; kind: "freigabe" | "aenderung" } | null) ?? null),

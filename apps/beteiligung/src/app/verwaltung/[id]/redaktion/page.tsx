@@ -326,6 +326,11 @@ export default async function Redaktion({
                     <span>Die Gemeinde sagt</span> {these}
                   </p>
                 ) : null}
+                {node.rolle === "praemisse" && node.stelle ? (
+                  <p className="rd-these">
+                    <span>{node.stelle.datei ? `Steht so in der Unterlage „${node.stelle.datei}“` : "Steht so in der Begründung"}</span> „{node.stelle.zitat}“
+                  </p>
+                ) : null}
                 <Recommendation node={node} mode={mode} />
                 {canDecide ? (
                   <NodeEditor

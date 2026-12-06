@@ -28,6 +28,8 @@ export interface KernContext {
   steps: { key: StepKey; label: string; hint?: string; these: string }[];
   /** The five critical questions and the steps each may attack (a campaign parameter). */
   questions: { key: QuestionKey; label: string; hint?: string; steps: readonly StepKey[] }[];
+  /** The town's own documents (draft, reports), read for the start skeleton (B3). */
+  documents?: { name: string; text: string }[];
 }
 
 function toProviderSchema(schema: z.ZodType): Record<string, unknown> {
@@ -50,6 +52,20 @@ export const skeletonOutput = z
             aussage: z.string().min(10).max(300),
             label: z.string().min(2).max(60),
             typ: z.enum(["T", "W"]),
+            // B3: where the claim stands, verbatim, in the justification or one of the town's documents.
+            zitat: z.string().max(1500).nullable(),
+            datei: z.string().max(200).nullable(),
+            // B3: the source the town rests the claim on, if it names one.
+            quelle: z
+              .object({
+                art: z.enum(["messdaten", "studie", "vergleichsfall"]),
+                titel: z.string().min(3).max(200),
+                herausgeber: z.string().max(160).nullable(),
+                jahr: z.number().int().min(1900).max(2100).nullable(),
+                link: z.string().max(400).nullable(),
+              })
+              .strict()
+              .nullable(),
           })
           .strict(),
       )
@@ -70,7 +86,32 @@ Regeln:
 5. typ: „T“ (Tatsache), wenn Daten, Studien oder Erfahrung die Aussage prüfen können; „W“ (Wertung), wenn es darum geht, was richtig, gerecht, zumutbar oder den Preis wert ist.
 6. label: ein Stichwort für die Übersicht, höchstens 45 Zeichen.
 7. frage: welchen der möglichen Einwände die Aussage vorwegnimmt und beantwortet, nur einer, der zu ihrem Schritt passt (Liste unten). „Die Satzung regelt Härtefälle“ beantwortet „machbarkeit“, „Förderung allein hat nicht gereicht“ beantwortet „alternativen“.
-8. schluss: die Entscheidung selbst als Aussagesatz („Musterstadt soll …“), abstimmbar wie die anderen.`;
+8. schluss: die Entscheidung selbst als Aussagesatz („Musterstadt soll …“), abstimmbar wie die anderen.
+9. zitat und datei: die Stelle, auf der die Aussage beruht, WÖRTLICH kopiert (ein bis drei zusammenhängende Sätze, nichts umformuliert), aus der Begründung oder aus einer der Unterlagen; datei ist der Dateiname der Unterlage, bei der Begründung null. Gibt es keine solche Stelle, beide null.
+10. quelle: nur wenn die Gemeinde die Aussage mit eigenen Zahlen (messdaten), einer Studie oder einem Gutachten (studie) oder einem Vergleichsfall belegt: art, titel (die Bezeichnung, wie sie dasteht), herausgeber, jahr und link, soweit sie dastehen; sonst null. Nichts ergänzen.`;
+
+/** The skeleton is one call: the town's documents go in whole up to this many characters, then cut at a paragraph and marked. */
+export const DOCUMENTS_MAX = 120_000;
+
+function documentsBlock(docs: KernContext["documents"]): string {
+  if (!docs?.length) return "";
+  let left = DOCUMENTS_MAX;
+  const parts: string[] = [];
+  for (const d of docs) {
+    if (left <= 0) {
+      parts.push(`[Unterlage „${d.name}“: nicht mehr aufgenommen, die Unterlagen sind zu lang]`);
+      continue;
+    }
+    let text = d.text;
+    if (text.length > left) {
+      const cut = text.lastIndexOf("\n\n", left);
+      text = `${text.slice(0, cut > left / 2 ? cut : left)}\n[… gekürzt]`;
+    }
+    left -= text.length;
+    parts.push(`[Unterlage „${d.name}“]\n<<<\n${text}\n>>>`);
+  }
+  return `Unterlagen der Gemeinde (zum Nachweis der Aussagen; neue Aussagen nur aus der Begründung in vier Schritten):\n\n${parts.join("\n\n")}\n\n`;
+}
 
 export function skeletonPrompt(c: KernContext): string {
   const steps = c.steps.map((s) => `[${s.key}] ${s.label}${s.hint ? ` (${s.hint})` : ""}:\n${s.these}`).join("\n\n");
@@ -79,6 +120,7 @@ export function skeletonPrompt(c: KernContext): string {
     (c.justification ? `Begründung der Gemeinde im Zusammenhang:\n${c.justification}\n\n` : "") +
     `Die Begründung in vier Schritten:\n\n${steps}\n\n` +
     `Die möglichen Einwände (frage) und die Schritte, zu denen sie passen:\n${c.questions.map((q) => `- „${q.key}“: ${q.label}. Schritte: ${q.steps.join(", ")}`).join("\n")}\n\n` +
+    documentsBlock(c.documents) +
     `Zerlege die vier Schritte in abstimmbare Aussagen und formuliere den Schluss.`
   );
 }
