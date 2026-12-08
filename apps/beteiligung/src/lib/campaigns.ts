@@ -133,7 +133,7 @@ export async function listFiles(campaignId: string): Promise<CampaignFile[]> {
   const r = await rows(sql`
     SELECT f.id, f.role, f.filename, f.size, f.sender, f.sender_type, f.created_at, f.submission_id, f.participant_id, f.uploaded_by,
       f.oeffentlich, f.titel, f.beschreibung,
-      s.participant_id AS read_by,
+      s.participant_id AS read_by, s.text IS NOT NULL AS has_text,
       (SELECT count(*) FROM moves m WHERE m.submission_id = f.submission_id)::int AS moves
     FROM campaign_files f LEFT JOIN submissions s ON s.id = f.submission_id
     WHERE f.campaign_id = ${campaignId} ORDER BY f.role, f.created_at, f.filename`);
@@ -146,7 +146,8 @@ export async function listFiles(campaignId: string): Promise<CampaignFile[]> {
       sender: (x.sender as string | null) ?? null,
       senderType: (x.sender_type as string | null) ?? null,
       createdAt: String(x.created_at),
-      read: !!x.submission_id,
+      // A scan from the public upload has its submission (and slip) at once; read is when its text is there.
+      read: !!x.submission_id && x.has_text === true,
       moves: Number(x.moves ?? 0),
       senderGroup: x.role === "stellungnahme" ? senderGroup(x as Parameters<typeof senderGroup>[0]) : null,
       door3: !!x.participant_id && !x.uploaded_by,

@@ -60,6 +60,19 @@ function claim(): Promise<Row | null> {
   return next;
 }
 
+/**
+ * Model work of the last 24 hours: jobs started, and statements read ahead that have not started since (a
+ * reading ahead costs the model as much as the job; Codex review 2026-12-09 — it was not counted).
+ */
+async function usedToday(): Promise<number> {
+  const r = await getDb().execute(sql`
+    SELECT count(*)::int AS n FROM campaign_jobs
+    WHERE started_at > now() - interval '1 day'
+       OR ((started_at IS NULL OR started_at <= now() - interval '1 day')
+           AND (result->>'gelesen_am')::timestamptz > now() - interval '1 day')`);
+  return Number((r.rows[0] as Row).n);
+}
+
 async function claimOne(): Promise<Row | null> {
   const db = getDb();
   await db.execute(sql`
@@ -67,8 +80,7 @@ async function claimOne(): Promise<Row | null> {
       error = COALESCE(error, 'unterbrochen')
     WHERE state = 'laeuft' AND started_at < now() - make_interval(mins => ${STALE_MIN})`);
   if (Number.isFinite(MAX_PER_DAY)) {
-    const today = await db.execute(sql`SELECT count(*)::int AS n FROM campaign_jobs WHERE started_at > now() - interval '1 day'`);
-    if (Number((today.rows[0] as Row).n) >= MAX_PER_DAY) {
+    if ((await usedToday()) >= MAX_PER_DAY) {
       if (!capped) log(`daily limit of ${MAX_PER_DAY} jobs reached — waiting`);
       capped = true;
       return null;
@@ -170,6 +182,7 @@ export async function runJob(job: Row): Promise<void> {
  */
 async function readAhead(): Promise<boolean> {
   if (capped) return false;
+  if (Number.isFinite(MAX_PER_DAY) && (await usedToday()) >= MAX_PER_DAY) return false;
   const db = getDb();
   const r = await db.execute(sql`
     SELECT j.* FROM campaign_jobs j
@@ -192,12 +205,16 @@ async function readAhead(): Promise<boolean> {
     const deps = await kernDeps(log);
     if (job.kind === "kurzaussage") await readShort(deps, c, job.submission_id as string);
     else await readFile(deps, c, job.file_id as string);
-    await db.execute(sql`UPDATE campaign_jobs SET result = COALESCE(result, '{}'::jsonb) || '{"gelesen": true}'::jsonb WHERE id = ${id} AND state = 'wartet'`);
+    await db.execute(sql`
+      UPDATE campaign_jobs SET result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('gelesen', true, 'gelesen_am', now())
+      WHERE id = ${id} AND state = 'wartet'`);
     log(`${job.kind} ${id} read ahead`);
   } catch (e) {
     // Not fatal: the job itself reads again when its turn comes, and reports the error then.
     log(`${job.kind} ${id} could not be read ahead: ${(e as Error).message}`);
-    await db.execute(sql`UPDATE campaign_jobs SET result = COALESCE(result, '{}'::jsonb) || '{"lesefehler": true}'::jsonb WHERE id = ${id} AND state = 'wartet'`);
+    await db.execute(sql`
+      UPDATE campaign_jobs SET result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('lesefehler', true, 'gelesen_am', now())
+      WHERE id = ${id} AND state = 'wartet'`);
   } finally {
     reading.delete(id);
   }

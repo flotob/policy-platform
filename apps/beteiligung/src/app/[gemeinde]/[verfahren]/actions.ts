@@ -172,19 +172,17 @@ export async function uploadStatement(gemeinde: string, verfahren: string, _prev
   const fresh = parts.filter((x, i) => !there.has(x.sha) && parts.findIndex((y) => y.sha === x.sha) === i);
   if (!fresh.length) return { error: parts.length === 1 ? "Diese Datei liegt schon vor." : "Diese Dateien liegen schon vor.", values };
   // The text of each typed file; null for a scan or photo, which the machine reads in its job.
-  let texts: (string | null)[];
+  // One file after another: when one is refused, the rest are not read at all (Codex review 2026-12-09: side by
+  // side, the siblings of a refused file kept the reading process busy for nothing).
+  const texts: (string | null)[] = [];
   try {
-    texts = await Promise.all(
-      fresh.map((x) =>
-        readFileText(new Uint8Array(x.bytes), x.file.name, x.file.type || null, { failFast: true }).then(
-          (r) => ("text" in r ? r.text : null),
-          (e) => {
-            if (e instanceof UnreadableFile && fresh.length > 1) throw new UnreadableFile(`„${x.file.name}“: ${e.message}`);
-            throw e;
-          },
-        ),
-      ),
-    );
+    for (const x of fresh) {
+      const r = await readFileText(new Uint8Array(x.bytes), x.file.name, x.file.type || null, { failFast: true }).catch((e) => {
+        if (e instanceof UnreadableFile && fresh.length > 1) throw new UnreadableFile(`„${x.file.name}“: ${e.message}`);
+        throw e;
+      });
+      texts.push("text" in r ? r.text : null);
+    }
   } catch (e) {
     if (e instanceof UnreadableFile) return { error: e.message, values };
     console.error("[tuer3] reading an upload failed:", e);

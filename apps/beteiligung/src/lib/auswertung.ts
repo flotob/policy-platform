@@ -35,9 +35,10 @@ export async function saturation(c: Campaign) {
               WHERE m.submission_id = s.id AND m.route IN ('neu', 'praezisierung') AND p.status = 'released'
                 AND p.proposal->>'text' = m.aussage) AS brought_new,
       EXISTS (SELECT 1 FROM moves m WHERE m.submission_id = s.id AND m.state = 'vorgelegt') AS open,
-      -- Not read yet: the machine still has a job on it.
-      EXISTS (SELECT 1 FROM campaign_jobs j LEFT JOIN campaign_files f ON f.id = j.file_id
-              WHERE (j.submission_id = s.id OR f.submission_id = s.id) AND j.state IN ('wartet', 'laeuft')) AS unread
+      -- Not read yet: the machine still has a job on it, or a scan whose text it could not read so far (its
+      -- content was never seen, so it says nothing about the debate being exhausted; Codex review 2026-12-09).
+      (s.text IS NULL OR EXISTS (SELECT 1 FROM campaign_jobs j LEFT JOIN campaign_files f ON f.id = j.file_id
+              WHERE (j.submission_id = s.id OR f.submission_id = s.id) AND j.state IN ('wartet', 'laeuft'))) AS unread
     FROM submissions s WHERE s.consultation_id = ${c.consultationId} AND s.door IN ('statement', 'document')
     ORDER BY s.created_at`);
   const inputs = r.map((x) => ({ new: x.brought_new as boolean, open: x.open as boolean, unread: x.unread as boolean, at: new Date(String(x.created_at)) }));
