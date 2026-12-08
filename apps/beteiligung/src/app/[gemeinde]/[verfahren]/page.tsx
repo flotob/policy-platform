@@ -74,6 +74,13 @@ export default async function Einstieg({
       : c.params.editorialMode === "zwei"
         ? "Ein Sprachmodell liest jeden Beitrag und schlägt vor, wohin er gehört. Was zur Abstimmung kommt, geben zwei Menschen aus der Redaktion der Stadt frei. Wertungsfragen entscheidet die Maschine nie."
         : "Ein Sprachmodell liest jeden Beitrag und schlägt vor, wohin er gehört. Was zur Abstimmung kommt, entscheidet ein Mensch aus der Redaktion der Stadt. Wertungsfragen entscheidet die Maschine nie.";
+  // The bold lead must say the same as the sentence after it (in machine mode no person releases).
+  const machineLead =
+    c.params.editorialMode === "ki"
+      ? "Eine Maschine liest mit und entscheidet, die Stadt prüft nach."
+      : c.params.editorialMode === "zwei"
+        ? "Eine Maschine liest mit, zwei Menschen geben frei."
+        : "Eine Maschine liest mit, ein Mensch gibt frei.";
   // A start date already past on a campaign that is not open yet says nothing useful.
   const upcoming = c.params.start && new Date(c.params.start) > new Date() ? new Date(c.params.start) : null;
   const start = upcoming ? day.format(upcoming) : null;
@@ -109,7 +116,7 @@ export default async function Einstieg({
           <blockquote className="pub-measure">{c.measure}</blockquote>
           {c.summary ? <p className="pub-summary">{c.summary}</p> : null}
           <p className="pub-machine">
-            <strong>Eine Maschine liest mit, ein Mensch gibt frei.</strong> {machine}
+            <strong>{machineLead}</strong> {machine}
           </p>
         </section>
 
