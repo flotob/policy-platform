@@ -43,7 +43,9 @@ export function MachineStatus({ campaignId, jobs, editable, quiet = false }: { c
                   ? "Sie schreibt den Bericht und lässt ihn gegenlesen. Das dauert ein bis zwei Minuten."
                   : running.kind === "kurzaussage"
                     ? "Sie liest einen eigenen Punkt aus der Beteiligung."
-                    : `Sie liest „${running.filename ?? "eine Stellungnahme"}“${running.sender ? ` (${running.sender})` : ""}.`
+                    : running.kind === "leicht"
+                      ? "Sie schreibt die Aussagen in Leichter Sprache."
+                      : `Sie liest „${running.filename ?? "eine Stellungnahme"}“${running.sender ? ` (${running.sender})` : ""}.`
             : "Sie fängt gleich an."}{" "}
           <span className="muted num">
             {done.length} von {jobs.length} Aufgaben erledigt

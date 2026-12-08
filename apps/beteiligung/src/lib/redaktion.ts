@@ -9,6 +9,7 @@ import { sql } from "@policy/db";
 import type { NodeReview, QuestionKey, Richtung, StepKey } from "@policy/pipeline/kern";
 
 import { getDb } from "./db";
+import type { JobKind } from "./kern";
 
 type Row = Record<string, unknown>;
 const rows = async (q: ReturnType<typeof sql>) => (await getDb().execute(q)).rows as Row[];
@@ -253,7 +254,7 @@ export async function countQueue(consultationId: string): Promise<number> {
 
 export interface Job {
   id: string;
-  kind: "skelett" | "zerlegen" | "kurzaussage" | "lagernamen" | "bericht";
+  kind: JobKind;
   state: "wartet" | "laeuft" | "fertig" | "fehler";
   filename: string | null;
   sender: string | null;

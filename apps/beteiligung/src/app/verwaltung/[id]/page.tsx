@@ -155,8 +155,9 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           <h2>Unterlagen</h2>
           <p className="muted cp-lead">
             Der Entwurf, Gutachten und Stellungnahmen, die schon eingegangen sind. Stellungnahmen zerlegt die Maschine in einzelne Beiträge; jedes
-            Zitat führt später auf die Stelle im Original zurück. Entwurf und Gutachten liest die Maschine noch nicht; auf der Seite des
-            Verfahrens stehen sie, wenn Sie das bei der Datei einschalten.
+            Zitat führt später auf die Stelle im Original zurück. Entwurf und Gutachten liest die Maschine, wenn sie Ihre Begründung in
+            Aussagen zerlegt: Sie sucht dort die Stelle und die Quelle für jede Aussage der Stadt. Neue Aussagen macht sie daraus nicht. Auf
+            der Seite des Verfahrens stehen sie, wenn Sie das bei der Datei einschalten.
           </p>
           {files.length ? (
             <ul className="file-list">
