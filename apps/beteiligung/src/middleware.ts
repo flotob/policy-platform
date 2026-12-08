@@ -11,6 +11,8 @@ const CANONICAL_HOST = "streit.bar";
 const REDIRECT_HOSTS = new Set(["beteiligung.saskana.org", "www.streit.bar"]);
 
 export function middleware(req: NextRequest) {
+  // The image optimizer is not used (no next/image) and has had remote-code-execution flaws: closed.
+  if (req.nextUrl.pathname.startsWith("/_next/image")) return new NextResponse(null, { status: 404 });
   const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0]!.trim().toLowerCase().replace(/:\d+$/, "");
   if (!REDIRECT_HOSTS.has(host)) return NextResponse.next();
   const url = new URL(req.nextUrl.pathname + req.nextUrl.search, `https://${CANONICAL_HOST}`);
@@ -18,5 +20,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: "/((?!_next/static|_next/image|favicon.ico).*)",
+  matcher: "/((?!_next/static|favicon.ico).*)",
 };

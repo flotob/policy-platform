@@ -69,6 +69,8 @@ export class AgentSdkProvider implements LlmProvider {
         settingSources: [],
         mcpServers: {},
         strictMcpConfig: true,
+        // No transcript on disk: every call (scans as base64 included) was kept under ~/.claude (security review 2026-12-09).
+        persistSession: false,
         maxTurns: 3, // schema-validation retries need extra turns
         outputFormat: { type: "json_schema", schema: req.schema },
       } as never,

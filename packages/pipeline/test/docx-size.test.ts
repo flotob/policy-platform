@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
@@ -77,12 +78,31 @@ describe("Word files: size ceiling before unpacking", () => {
     expect(() => checkDocxSize(new Uint8Array(Buffer.concat([Buffer.from("XXXX"), Buffer.from(z)])))).toThrow(/beschädigt/);
   });
 
-  it("does not unpack pictures, which the text never needs", () => {
+  it("unpacks pictures too: a bomb filed under media/ is refused", () => {
     const parts = [
       { name: "word/document.xml", data: Buffer.from("<w:t>Hallo</w:t>") },
       { name: "word/media/image1.png", data: Buffer.alloc(3 * 1024 * 1024) },
     ];
+    expect(() => checkDocxSize(zip(parts), 1024 * 1024)).toThrow(UnreadableFile);
+  });
+
+  it("lets a real picture through (it barely shrinks when packed)", () => {
+    const parts = [
+      { name: "word/document.xml", data: Buffer.from("<w:t>Hallo</w:t>") },
+      { name: "word/media/image1.png", data: randomBytes(300 * 1024) },
+    ];
     expect(() => checkDocxSize(zip(parts), 1024 * 1024)).not.toThrow();
+  });
+
+  it("refuses an entry whose own name differs from the table of contents", () => {
+    const z = Buffer.from(zip([{ name: "word/document.xml", data: Buffer.from("<w:t>Hallo</w:t>") }]));
+    // The local header's name starts right after its 30 bytes: rename it there only.
+    z.write("x", 30, "latin1");
+    expect(() => checkDocxSize(new Uint8Array(z))).toThrow(/beschädigt/);
+  });
+
+  it("refuses path tricks in names", () => {
+    expect(() => checkDocxSize(zip([{ name: "word/../document.xml", data: Buffer.from("<w:t>Hallo</w:t>") }]))).toThrow(/beschädigt/);
   });
 
   it("calls a non-archive damaged", () => {

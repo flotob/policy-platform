@@ -24,6 +24,11 @@ export const LIMITS = {
   shortPerHour: 6,
   /** Files per day (a statement and a few attachments fit in one go). */
   uploadsPerDay: 5,
+  /**
+   * Upload attempts per connection, procedure and hour, readable or not: every attempt costs a reading, and a
+   * refused file is never stored, so the daily file limit alone never counted them (security review 2026-12-09).
+   */
+  uploadAttemptsPerHour: 12,
   shortMaxChars: 400,
 } as const;
 

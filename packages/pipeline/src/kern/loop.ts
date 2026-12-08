@@ -92,7 +92,10 @@ export async function townDocuments(deps: KernDeps, c: KernCampaign): Promise<{ 
     }
     const f = (await deps.db.execute(sql`SELECT filename, mime, content FROM campaign_files WHERE id = ${item.id as string}`)).rows[0] as Row;
     try {
-      const text = await extractFileText(new Uint8Array(f.content as Buffer), f.filename as string, (f.mime as string | null) ?? null, readScan(deps.llm));
+      // The town's documents may be long: the skeleton takes what fits (DOCUMENTS_MAX), so read up to 1.5 million characters.
+      const text = await extractFileText(new Uint8Array(f.content as Buffer), f.filename as string, (f.mime as string | null) ?? null, readScan(deps.llm), {
+        maxChars: 1_500_000,
+      });
       if (text.trim()) {
         out.push({ name: f.filename as string, text });
         used += text.length;
@@ -403,7 +406,16 @@ async function submissionFor(deps: KernDeps, c: KernCampaign, fileId: string): P
       const pid = await participantForFile(db, c, f);
       await db.execute(sql`UPDATE submissions SET participant_id = ${pid} WHERE id = ${f.submission_id as string}`);
     }
-    return { id: f.submission_id as string, text: f.text as string, sender, senderType };
+    if (f.text != null) return { id: f.submission_id as string, text: f.text as string, sender, senderType };
+    // A scan from the public upload: the slip exists, the text is read here, in the job (counted against the
+    // daily limit), not while the person waits (security review 2026-12-09). The first reading that lands counts.
+    const scanned = await extractFileText(new Uint8Array(f.content as Buffer), f.filename as string, (f.mime as string | null) ?? null, readScan(deps.llm));
+    const w = await db.execute(sql`
+      UPDATE submissions SET text = ${scanned} WHERE id = ${f.submission_id as string} AND text IS NULL RETURNING text`);
+    const text = w.rows.length
+      ? scanned
+      : ((await db.execute(sql`SELECT text FROM submissions WHERE id = ${f.submission_id as string}`)).rows[0] as Row).text as string;
+    return { id: f.submission_id as string, text, sender, senderType };
   }
   // A scanned letter is read by the machine (ocr.ts); typed files as before.
   const text = await extractFileText(new Uint8Array(f.content as Buffer), f.filename as string, (f.mime as string | null) ?? null, readScan(deps.llm));

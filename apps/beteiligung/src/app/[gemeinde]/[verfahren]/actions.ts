@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { extractFileText, readScan, syncDerivedVotes, UnreadableFile } from "@policy/pipeline/kern";
+import { readFileText, syncDerivedVotes, UnreadableFile } from "@policy/pipeline/kern";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -11,7 +11,8 @@ import { castVote, deckQuery } from "@/lib/abstimmung";
 import { batchTokens, filesOf, uploadProblem } from "@/lib/absender";
 import { getPublicCampaign } from "@/lib/campaigns";
 import { getDb } from "@/lib/db";
-import { enqueue, kernDeps } from "@/lib/kern";
+import { enqueue } from "@/lib/kern";
+import { allow, clientIp } from "@/lib/limits";
 import { follow } from "@/lib/folgen";
 import { noticeQuery } from "@/lib/notice";
 import { ALTERSGRUPPEN } from "@/lib/params";
@@ -123,7 +124,11 @@ export async function answerShort(gemeinde: string, verfahren: string, token: st
   redirect(`${base}/laufzettel/${token}`);
 }
 
-/** Door 3 (B10): a full statement, read at once (Z1) so an unreadable file is said right away. */
+/**
+ * Door 3 (B10): a full statement, read at once (Z1) so an unreadable file is said right away. Typed files are
+ * read here, in the reading process (text.ts: memory ceiling, deadline); a scan or photo is stored and read by
+ * the machine in its job, where it counts against the daily limit (security review 2026-12-09).
+ */
 export async function uploadStatement(gemeinde: string, verfahren: string, _prev: DoorState, form: FormData): Promise<DoorState> {
   const { c, base } = await open(gemeinde, verfahren);
   if (!c.params.doors.stellungnahme) redirect(base);
@@ -136,6 +141,9 @@ export async function uploadStatement(gemeinde: string, verfahren: string, _prev
   const problem = uploadProblem(files);
   if (problem) return { error: problem, values };
   if (as === "organisation" && org.length < 3) return { error: "Für wen schreiben Sie? Der Name erscheint bei jedem Zitat.", values };
+  // Counted before anything is read or stored, whatever comes of it.
+  if (!allow(`upload:${c.id}:${await clientIp()}`, LIMITS.uploadAttemptsPerHour, 3_600_000))
+    return { error: "Von diesem Anschluss kamen in der letzten Stunde schon viele Dateien. Bitte versuchen Sie es später noch einmal.", values };
   let p;
   try {
     p = await ensureParticipant(c, field(form, "code") || undefined);
@@ -163,17 +171,18 @@ export async function uploadStatement(gemeinde: string, verfahren: string, _prev
   const there = new Set((dup.rows as Row[]).map((r) => r.sha256 as string));
   const fresh = parts.filter((x, i) => !there.has(x.sha) && parts.findIndex((y) => y.sha === x.sha) === i);
   if (!fresh.length) return { error: parts.length === 1 ? "Diese Datei liegt schon vor." : "Diese Dateien liegen schon vor.", values };
-  let texts: string[];
+  // The text of each typed file; null for a scan or photo, which the machine reads in its job.
+  let texts: (string | null)[];
   try {
-    // A scan or a photo of a letter is read by the machine while the person waits (all files side by side);
-    // typed files need no machine.
-    const { llm } = await kernDeps((m) => console.log(`[kern] ${m}`));
     texts = await Promise.all(
       fresh.map((x) =>
-        extractFileText(new Uint8Array(x.bytes), x.file.name, x.file.type || null, readScan(llm)).catch((e) => {
-          if (e instanceof UnreadableFile && fresh.length > 1) throw new UnreadableFile(`„${x.file.name}“: ${e.message}`);
-          throw e;
-        }),
+        readFileText(new Uint8Array(x.bytes), x.file.name, x.file.type || null, { failFast: true }).then(
+          (r) => ("text" in r ? r.text : null),
+          (e) => {
+            if (e instanceof UnreadableFile && fresh.length > 1) throw new UnreadableFile(`„${x.file.name}“: ${e.message}`);
+            throw e;
+          },
+        ),
       ),
     );
   } catch (e) {
@@ -209,7 +218,7 @@ export async function uploadStatement(gemeinde: string, verfahren: string, _prev
         INSERT INTO submissions (tenant_id, consultation_id, door, author_org, author_type, language, source_system, source_ref, text,
                                  submitted_at, participant_id, tracking_token)
         VALUES (${c.tenantId}, ${c.consultationId}, 'document', ${as === "organisation" ? org : null}, ${as === "organisation" ? orgType : "privat"},
-                'de', 'beteiligung', ${fid}, ${texts[i]!}, now(), ${participant}, ${tokenOf(ids.length)}) RETURNING id`);
+                'de', 'beteiligung', ${fid}, ${texts[i] ?? null}, now(), ${participant}, ${tokenOf(ids.length)}) RETURNING id`);
       await tx.execute(sql`UPDATE campaign_files SET submission_id = ${(s.rows[0] as Row).id as string} WHERE id = ${fid}`);
       ids.push(fid);
     }
