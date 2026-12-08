@@ -6,6 +6,7 @@ export { QUESTION_STEPS, OWN_QUESTION, expectedTyp, upgradePair, isLegacyModel, 
 export * from "./review.ts";
 export * from "./anweisung.ts";
 export * from "./leicht.ts";
+export * from "./nachtrag.ts";
 export * from "./text.ts";
 export * from "./ocr.ts";
 export { textSimilarity } from "../jev-match.ts";

@@ -93,7 +93,7 @@ Regeln:
 /** The skeleton is one call: the town's documents go in whole up to this many characters, then cut at a paragraph and marked. */
 export const DOCUMENTS_MAX = 120_000;
 
-function documentsBlock(docs: KernContext["documents"]): string {
+export function documentsBlock(docs: KernContext["documents"]): string {
   if (!docs?.length) return "";
   let left = DOCUMENTS_MAX;
   const parts: string[] = [];

@@ -77,7 +77,7 @@ type Row = Record<string, unknown>;
 
 
 /** B3: the town's draft and documents as text (scans read by the machine), for the skeleton. */
-async function townDocuments(deps: KernDeps, c: KernCampaign): Promise<{ docs: { name: string; text: string }[]; omitted: string[] }> {
+export async function townDocuments(deps: KernDeps, c: KernCampaign): Promise<{ docs: { name: string; text: string }[]; omitted: string[] }> {
   // Names first, the bodies one at a time: reading stops once the prompt's budget is spent (Codex review).
   const list = await deps.db.execute(sql`
     SELECT id, filename FROM campaign_files WHERE campaign_id = ${c.id} AND role IN ('entwurf', 'unterlage')
@@ -110,7 +110,7 @@ async function townDocuments(deps: KernDeps, c: KernCampaign): Promise<{ docs: {
  * B3: where a premise stands — its passage in the justification or a document, kept only when it is really
  * there (verbatim) — and the town's own source behind it, as an entry of the evidence register.
  */
-async function premiseSource(
+export async function premiseSource(
   tx: Pick<Db, "execute">,
   c: KernCampaign,
   nodeId: string,
@@ -127,10 +127,21 @@ async function premiseSource(
   const q = p.quelle;
   // Only a source whose passage is really in the town's documents counts (Codex review: no invented citations).
   if (!q || !stelle) return;
-  const r = await tx.execute(sql`
-    INSERT INTO belege (tenant_id, consultation_id, art, titel, herausgeber, jahr, link, created_by)
-    VALUES (${c.tenantId}, ${c.consultationId}, ${q.art}, ${q.titel}, ${q.herausgeber}, ${q.jahr}, ${q.link}, 'stadt') RETURNING id`);
-  await tx.execute(sql`UPDATE map_points SET beleg_id = ${(r.rows[0] as Row).id as string} WHERE id = ${nodeId}`);
+  // One source, one entry (B2): several premises resting on the same study share it.
+  const known = await tx.execute(sql`
+    SELECT id, titel, jahr FROM belege
+    WHERE consultation_id = ${c.consultationId} AND created_by = 'stadt' AND status <> 'verworfen' AND merged_into IS NULL AND art = ${q.art}`);
+  const same = (known.rows as Row[]).find(
+    (b) => textSimilarity(b.titel as string, q.titel) >= SAME_SOURCE && (b.jahr == null || q.jahr == null || Number(b.jahr) === q.jahr),
+  );
+  const id =
+    (same?.id as string | undefined) ??
+    ((
+      await tx.execute(sql`
+        INSERT INTO belege (tenant_id, consultation_id, art, titel, herausgeber, jahr, link, created_by)
+        VALUES (${c.tenantId}, ${c.consultationId}, ${q.art}, ${q.titel}, ${q.herausgeber}, ${q.jahr}, ${q.link}, 'stadt') RETURNING id`)
+    ).rows[0] as Row).id as string;
+  await tx.execute(sql`UPDATE map_points SET beleg_id = ${id} WHERE id = ${nodeId}`);
 }
 
 /** What the town wrote, as a fingerprint: a changed justification makes the skeleton stale. */
@@ -560,7 +571,7 @@ export const SAME_SOURCE = 0.75;
  * A source cited again — a name this alike, the same year if both give one — is the same entry; the passage
  * becomes one more citation of it. New entries are proposals; the editors confirm, merge or discard them.
  */
-async function linkBeleg(tx: Pick<Db, "execute">, c: KernCampaign, moveId: string, f: MoveOutput): Promise<void> {
+export async function linkBeleg(tx: Pick<Db, "execute">, c: KernCampaign, moveId: string, f: Pick<MoveOutput, "beleg" | "quelle">): Promise<void> {
   const q = f.quelle;
   if (!q || !(PROOF as readonly string[]).includes(f.beleg)) return;
   // One reader at a time per procedure: two statements citing the same new study must not open two entries.
