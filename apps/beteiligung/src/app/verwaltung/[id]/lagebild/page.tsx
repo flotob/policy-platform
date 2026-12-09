@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { getCampaign } from "@/lib/campaigns";
-import { camps, gaps, participationStats, saturation, thinStatements } from "@/lib/lagebild";
+import { camps, divergence, gaps, participationStats, saturation, thinStatements } from "@/lib/lagebild";
+import { pullBrake, releaseBrake } from "../../actions";
 import { requireStaff } from "@/lib/session";
+import { quietSince } from "@policy/pipeline/kern/text";
 
-import "../redaktion.css";
 import "./lagebild.css";
 
 export const metadata = { title: "Lagebild" };
@@ -19,12 +20,15 @@ const CAMP = ["A", "B", "C", "D", "E"];
  * once there are enough voters, saturation, statements short of votes, and
  * the critical questions nobody has asked. Re-reads itself while open.
  */
-export default async function Lagebild({ params }: { params: Promise<{ id: string }> }) {
+export default async function Lagebild({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ bremse?: string }> }) {
   const staff = await requireStaff();
   const { id } = await params;
+  const { bremse } = await searchParams;
   const c = await getCampaign(staff.tenant.id, id);
   if (!c) notFound();
-  const [p, sat, thin, open, cs] = await Promise.all([participationStats(c), saturation(c), thinStatements(c), gaps(c), camps(c)]);
+  const [p, sat, thin, open, cs, apart] = await Promise.all([participationStats(c), saturation(c), thinStatements(c), gaps(c), camps(c), divergence(c)]);
+  // T4: the warning when many statements part ways between the open vote and the drawn or confirmed participants.
+  const warn = apart.checked > 0 && (apart.apart.length >= 3 || apart.apart.length / apart.checked >= 0.1);
   const bridges = cs.ready ? cs.statements.filter((s) => s.bridge).sort((a, b) => Math.min(...(b.pa as number[])) - Math.min(...(a.pa as number[]))).slice(0, 5) : [];
   const conflicts = cs.ready ? cs.statements.filter((s) => !s.bridge).sort((a, b) => b.gap - a.gap).slice(0, 5) : [];
 
@@ -117,15 +121,62 @@ export default async function Lagebild({ params }: { params: Promise<{ id: strin
         )}
       </section>
 
+      <section className="lb-sec" id="notbremse">
+        <h2>Notbremse</h2>
+        {c.params.notbremse ? (
+          <>
+            <p className="notice">
+              Gezogen am {new Date(c.params.notbremse.am).toLocaleDateString("de-DE", { day: "numeric", month: "long" })}: {c.params.notbremse.grund} Die
+              Auswertung zählt jetzt nur die Stimmen der Ausgelosten und der mit Haushaltscode Bestätigten ({apart.basis}); der Bericht sagt, warum.
+            </p>
+            {staff.role === "initiator" && c.state === "offen" ? (
+              <form action={releaseBrake.bind(null, c.id)}>
+                <button type="submit" className="btn btn-quiet btn-small">
+                  Notbremse lösen
+                </button>
+              </form>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <p className="small muted">
+              {apart.basis
+                ? `${apart.basis} Teilnehmende kamen mit einem Code aus einem Brief oder vom Abfallkalender. Bei ${apart.checked} Aussagen haben genug von ihnen abgestimmt, um sie mit allen zu vergleichen.`
+                : "Ohne Ausgeloste oder Haushaltscodes gibt es nichts, womit sich die offene Abstimmung vergleichen ließe. Nach einer Notbremse bliebe nur die Landkarte der Argumente."}
+            </p>
+            {warn ? (
+              <p className="notice">
+                Bei {apart.apart.length} Aussagen liegen die offene Abstimmung und die Ausgelosten oder Bestätigten weit auseinander (30 Punkte und
+                mehr), etwa bei Punkt {apart.apart[0]!.ord}: {Math.round(apart.apart[0]!.all * 100)} % Zustimmung bei allen,{" "}
+                {Math.round(apart.apart[0]!.basis * 100)} % bei den Ausgelosten und Bestätigten. Das kann an gefälschten Stimmen liegen oder an starker
+                Mobilisierung. Prüfen Sie, ob Sie die Notbremse ziehen.
+              </p>
+            ) : null}
+            {staff.role === "initiator" && c.state === "offen" && apart.basis ? (
+              <form action={pullBrake.bind(null, c.id)} className="lb-brake">
+                <label htmlFor="grund" className="small">
+                  Grund, der öffentlich und im Bericht stehen wird (keine Namen von Privatpersonen)
+                </label>
+                <input id="grund" name="grund" className="input" minLength={10} maxLength={400} required placeholder="Viele gleichförmige Stimmen in kurzer Zeit von wenigen Anschlüssen." />
+                {bremse === "grund" ? <p className="error small">Bitte nennen Sie den Grund in einem Satz.</p> : null}
+                <button type="submit" className="btn btn-small">
+                  Notbremse ziehen
+                </button>
+              </form>
+            ) : null}
+          </>
+        )}
+      </section>
+
       <section className="lb-sec">
         <h2>Kommt noch Neues?</h2>
         {sat.inputs ? (
           <>
             <p className="lb-lead">
               {sat.saturated
-                ? `Gesättigt: Seit ${n(sat.streak)} Eingaben ist kein neuer Punkt mehr dazugekommen.`
+                ? `Ausgeschöpft: ${quietSince(sat)} ist kein neuer Punkt mehr dazugekommen. Wir empfehlen, die Beteiligung zu schließen; wann, entscheiden Sie.`
                 : sat.streak
-                  ? `Seit ${n(sat.streak)} ${sat.streak === 1 ? "Eingabe" : "Eingaben"} kein neuer Punkt. Als gesättigt gilt die Beteiligung nach ${n(sat.window)} Eingaben ohne neuen Punkt.`
+                  ? `${quietSince(sat)} kein neuer Punkt. Als ausgeschöpft gilt die Beteiligung nach ${n(sat.window)} Eingaben ohne neuen Punkt.`
                   : "Die letzte Eingabe hat einen neuen Punkt gebracht."}
             </p>
             <div className="lb-strip" aria-label={`${sat.inputs} Eingaben, ${sat.newPoints} davon mit neuem Punkt`}>
@@ -159,7 +210,7 @@ export default async function Lagebild({ params }: { params: Promise<{ id: strin
           </ul>
         </section>
         <section className="lb-sec">
-          <h2>Prüffragen, die niemand gestellt hat</h2>
+          <h2>Einwände, die niemand erhoben hat</h2>
           {open.length ? (
             <ul className="lb-gaps">
               {open.map((g) => (
@@ -170,7 +221,7 @@ export default async function Lagebild({ params }: { params: Promise<{ id: strin
               ))}
             </ul>
           ) : (
-            <p className="small muted">Jede Prüffrage ist mindestens einmal gestellt worden.</p>
+            <p className="small muted">Jeder Einwand ist mindestens einmal erhoben worden.</p>
           )}
           <p className="small">
             <Link href={`/verwaltung/${id}/punkte`}>Begründung und Einwände ansehen</Link>

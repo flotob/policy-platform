@@ -5,7 +5,7 @@
  */
 
 export type Diag = "bruecke" | "warnung" | "klaerbar" | "wert" | "kern" | "gestaltung" | "offen" | "luecke";
-export type Typ = "T" | "W" | "verfahren" | "luecke";
+export type Typ = "T" | "W" | "G" | "verfahren" | "luecke";
 export type Bezirk = "wirkung" | "machbarkeit" | "kosten" | "alternativen" | "wert" | "ausgestaltung";
 export type Door = "empirics" | "alternatives" | "goal_conflict" | "feasibility" | "value_conflict";
 
@@ -80,6 +80,8 @@ export const DIAG_ORDER: Diag[] = ["kern", "wert", "klaerbar", "gestaltung", "wa
 export const TYP: Record<Typ, { label: string; explain: string }> = {
   T: { label: "Tatsache", explain: "Eine Behauptung über die Welt. Belege können sie klären." },
   W: { label: "Wertung", explain: "Eine Abwägung von Werten. Sie entscheidet die Politik." },
+  // The municipal app's mixed label (R3); rows of the same database can carry it.
+  G: { label: "Gemischt", explain: "Tatsache und Wertung in einem Satz: Belege klären den einen Teil, die Politik entscheidet den anderen." },
   verfahren: { label: "Ausgestaltung", explain: "Ein Instrument: wie die Regel aussehen soll, wenn sie kommt." },
   luecke: { label: "Lücke", explain: "Eine kritische Frage, die niemand gestellt hat." },
 };

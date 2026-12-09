@@ -88,6 +88,7 @@ function DiffRow({ p, base, v, camps }: { p: VotePoint; base: string; v: 1 | -1;
 const TYP_CONSEQUENCE: Record<VoteTyp, (n: number) => string> = {
   T: (n) => `${plural(n, "Tatsachenfrage", "Tatsachenfragen")}: Hier kann ein Gutachten klären, wer recht hat.`,
   W: (n) => `${plural(n, "Wertfrage", "Wertfragen")}: Die entscheidet die Politik, kein Beleg.`,
+  G: (n) => `${plural(n, "gemischte Frage", "gemischte Fragen")}: Ein Gutachten klärt den Tatsachenteil, die Wertung entscheidet die Politik.`,
   verfahren: (n) => `${plural(n, "Frage", "Fragen")} der Ausgestaltung: Darüber lässt sich verhandeln.`,
 };
 

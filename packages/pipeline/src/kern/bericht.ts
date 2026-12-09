@@ -21,14 +21,26 @@ import { noul, type JevJudge, type LlmProvider } from "@policy/llm";
 import { z } from "zod";
 
 import type { Ergebnis, StatementOut } from "./befund.ts";
+import { isFact, isValue } from "./position.ts";
 import {
   campLabel,
-  conclusionText,
+  alike,
+  campShares,
+  countLine,
+  pairsText,
+  sidesText,
+  smallHeadline,
+  stepCountText,
   diagnosisText,
   evidenceText,
+  firmBridge,
   headline,
+  lotSummary,
+  mediation,
   pct,
+  quietSince,
   stepText,
+  tenorText,
   word,
   type CampNames,
 } from "./befund-text.ts";
@@ -38,9 +50,14 @@ import {
 export const SECTIONS = {
   ergebnis: "Das Wichtigste",
   beteiligung: "Wer sich beteiligt hat",
+  lager: "Die Lager",
+  lesart: "Wie gezählt wurde",
+  stimmen: "Wie abgestimmt wurde",
   einig: "Worauf sich die Lager einigen",
+  vorbehalt: "Einigkeit unter Vorbehalt",
   warnung: "Vorsicht, Scheinkonsens",
   rat: "Was der Rat entscheiden muss",
+  vermitteln: "Belegt, aber nicht angekommen",
   klaeren: "Was sich klären lässt",
   schritte: "Die Begründung Schritt für Schritt",
   luecken: "Was niemand gefragt hat",
@@ -61,7 +78,7 @@ export interface ReportContext {
   measure: string;
   questions: { key: string; label: string }[];
   fictional: boolean;
-  editorialMode: "mensch" | "assistiert" | "ki";
+  editorialMode: "mensch" | "zwei" | "assistiert" | "ki";
   resultVersion: number;
   descriptions?: (string | null)[] | null;
 }
@@ -70,19 +87,64 @@ const ref = (s: StatementOut) => `„${s.text}“ [A${s.nr}]`;
 const fmt = (n: number) => n.toLocaleString("de-DE");
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}`);
-const shares = (s: StatementOut, names: CampNames, field: "agree" | "disagree" = "agree") =>
-  s.camps.map((c, g) => `${pct(c[field], c.seen)} % im ${campLabel(names, g)}`).join(", ");
+const pl = (n: number, one: string, many: string) => (n === 1 ? one : many);
+/** Small numbers as words in running text, larger ones as digits. */
+const num = (n: number, female = true) => (n <= 12 ? word(n, female) : fmt(n));
+const shares = campShares;
+
+/** Who took part and who voted how, the same sentence in both kinds of report. */
+function participationSentences(r: Ergebnis): { took: string; how: string | null; came: string | null } {
+  const p = r.participation;
+  const how = [
+    p.direct ? `${fmt(p.direct)} ${pl(p.direct, "hat", "haben")} selbst abgestimmt` : "",
+    p.simulated ? `${fmt(p.simulated)} ${pl(p.simulated, "ist", "sind")} simuliert` : "",
+    p.senders
+      ? `${fmt(p.senders)} ${pl(p.senders, "ist Absender einer schriftlichen Stellungnahme", "sind Absender schriftlicher Stellungnahmen")}; was sie geschrieben haben, zählt als ihre Stimme zu den Aussagen, die es betrifft`
+      : "",
+  ].filter(Boolean);
+  const inputs = p.uploads + p.files;
+  const came = [
+    p.shortPoints ? `${fmt(p.shortPoints)} ${pl(p.shortPoints, "eigener Punkt", "eigene Punkte")} von Teilnehmenden` : "",
+    // Counted by sender since several files can come from one (a statement and its attachments).
+    inputs ? `Stellungnahmen von ${inputs === 1 ? "einem Absender" : `${fmt(inputs)} Absendern`}` : "",
+  ].filter(Boolean);
+  const fromTown = r.statements.filter((s) => s.rolle !== "beitrag").length;
+  const fromInputs = r.statements.length - fromTown;
+  return {
+    took: `${fmt(p.voters)} ${pl(p.voters, "Person hat", "Teilnehmende haben")} ${fmt(p.votes)} Stimmen zu ${r.statements.length} Aussagen abgegeben, jeweils Zustimmung, Ablehnung oder Enthaltung.`,
+    how: how.length ? `${cap(list(how))}.` : null,
+    came: came.length
+      ? `Eingegangen ${came.length === 1 && /^1 eigener/.test(came[0]!) ? "ist" : "sind"} ${list(came)}. Aus ihnen und aus der Begründung der Stadt stammen die Aussagen, über die abgestimmt wurde: ${num(fromTown)} aus der Begründung, ${num(fromInputs)} aus den Eingaben.`
+      : null,
+  };
+}
 
 /** R1: the sentences, in report order. Templates only — the same result always gives the same list. */
 export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): Satz[] {
+  if (!r.ready) return smallConclusions(r, ctx);
   const out: Omit<Satz, "id">[] = [];
   const add = (section: SectionKey, text: string, refs: number[] = []) => out.push({ section, text, refs });
   const k = r.camps?.k ?? 0;
+  const t = r.params.bridgeThreshold;
+  const T = Math.round(t * 100);
   const by = (nr: number) => r.statements.find((s) => s.nr === nr)!;
+  const root = r.statements.find((s) => s.rolle === "schluss");
+  const every = k === 2 ? "beiden" : "allen";
+  const Every = k === 2 ? "Beide" : "Alle";
+  const sizes = (r.camps?.sizes ?? []).map((n, g) => `das ${campLabel(names, g)} mit ${fmt(n)} Personen`);
+  const stepLabel = (key: string) => r.steps.find((x) => x.key === key)?.label ?? key;
 
-  // Das Wichtigste
+  // Das Wichtigste — readable on its own: who voted, which camps there are, what holds, what divides.
+  add(
+    "ergebnis",
+    `${fmt(r.participation.voters)} Menschen haben über ${r.statements.length} Aussagen zur Maßnahme abgestimmt. Nach ihren Stimmen bilden sie ${word(k, false)} Lager, also Gruppen, die ähnlich abgestimmt haben: ${list(sizes)}.`,
+  );
   const h = headline(r);
-  add("ergebnis", h.lead, r.statements.filter((s) => s.profile === "getragen" || s.profile === "abgelehnt").map((s) => s.nr));
+  add(
+    "ergebnis",
+    `${h.lead} Eine Aussage trägt in einem Lager, wenn dort mindestens ${T} % zustimmen.`,
+    r.statements.filter((s) => s.profile === "getragen" || s.profile === "abgelehnt").map((s) => s.nr),
+  );
   if (h.rest.length) {
     const core = r.core[0] ? by(r.core[0]) : null;
     let text = h.rest.map((x) => x.text).join("").replace(/\s+/g, " ").trim();
@@ -90,83 +152,216 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
     add("ergebnis", text, r.core.slice(0, 1));
   }
   if (r.diagnoses.length) add("ergebnis", diagnosisText(r, names, 0), [...new Set([...r.diagnoses[0]!.schlussNodes, ...r.diagnoses[0]!.artNodes])]);
-  add("ergebnis", conclusionText(r), r.statements.filter((s) => s.rolle === "schluss").map((s) => s.nr));
+  // What the four verdicts mean, in plain words (the same sentences as the tenor on the results page).
+  add("ergebnis", tenorText(r).join(" "), root ? [root.nr] : []);
 
   // Wer sich beteiligt hat
+  const ps = participationSentences(r);
+  add("beteiligung", ps.took);
+  if (ps.how) add("beteiligung", ps.how);
+  if (ps.came) add("beteiligung", ps.came);
   const p = r.participation;
-  const how = [
-    p.direct ? `${fmt(p.direct)} haben selbst abgestimmt` : "",
-    p.simulated ? `${fmt(p.simulated)} sind simuliert` : "",
-    p.senders ? `von ${fmt(p.senders)} Absendern zählen die Stellungnahmen als Stimmen` : "",
-  ].filter(Boolean);
-  const came = [p.shortPoints ? `${fmt(p.shortPoints)} eigene Punkte` : "", p.uploads + p.files ? `${fmt(p.uploads + p.files)} Stellungnahmen` : ""].filter(Boolean);
-  add(
-    "beteiligung",
-    `${fmt(p.voters)} Teilnehmende haben ${fmt(p.votes)} Stimmen zu ${r.statements.length} Aussagen abgegeben${how.length ? `: ${list(how)}` : ""}.` +
-      (came.length ? ` Eingegangen sind ${list(came)}.` : ""),
-  );
+  if (p.drawn) {
+    add(
+      "beteiligung",
+      `${fmt(p.drawn)} ${p.drawn === 1 ? "Person kam" : "Teilnehmende kamen"} mit dem Code aus einem Brief an zufällig ausgeloste Einwohnerinnen und Einwohner. Ihre Stimmen zählen wie alle anderen und werden zusätzlich getrennt ausgewertet, als Gegenprobe.`,
+    );
+  }
   if (ctx.fictional) add("beteiligung", "Dies ist ein Beispiel mit erfundenen Inhalten, kein echtes Verfahren.");
-  if (r.camps) {
-    const sizes = r.camps.sizes.map((n, g) => `das ${campLabel(names, g)} mit ${fmt(n)} Personen`);
-    add("beteiligung", `Die Auswertung hat ${k} Lager gefunden: ${list(sizes)}.`);
-    ctx.descriptions?.forEach((d, g) => {
-      if (d?.trim()) add("beteiligung", `Das ${campLabel(names, g)}: ${d.trim().replace(/\.?$/, ".")}`);
-    });
+  // T1: who took part, as far as people said.
+  if (r.angaben && r.angaben.gemacht) {
+    const share = (o: Record<string, number>) =>
+      Object.entries(o)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) => `${k} ${Math.round((100 * n) / r.angaben!.gemacht)} %`)
+        .join(", ");
+    const parts = [
+      Object.keys(r.angaben.stadtteile).length ? `nach Stadtteil ${share(r.angaben.stadtteile)}` : "",
+      Object.keys(r.angaben.alter).length ? `nach Alter ${share(r.angaben.alter)}` : "",
+    ].filter(Boolean);
+    add(
+      "beteiligung",
+      `Freiwillige Angaben machten ${fmt(r.angaben.gemacht)} von ${fmt(r.angaben.von)} Teilnehmenden${parts.length ? `: ${parts.join("; ")}` : ""}.${r.angaben.fehlen.length ? ` Aus ${r.angaben.fehlen.length === 1 ? "dem Stadtteil" : "den Stadtteilen"} ${r.angaben.fehlen.join(", ")} hat niemand eine Angabe gemacht.` : ""}`,
+    );
+  }
+  // T4: the emergency brake.
+  if (r.notbremse) {
+    add(
+      "beteiligung",
+      `Die Stadt hat am ${new Date(r.notbremse.am).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })} die Notbremse gezogen: ${r.notbremse.grund.replace(/\.?$/, ".")} Ausgewertet sind deshalb nur die Stimmen von ${fmt(r.notbremse.basis)} ausgelosten oder mit Haushaltscode bestätigten Teilnehmenden; die Landkarte der Argumente gilt unverändert.`,
+    );
   }
   if (ctx.editorialMode === "ki") add("beteiligung", "Neue Punkte hat die Maschine ohne menschliche Freigabe entschieden; die Redaktion hat Stichproben geprüft.");
+  if (ctx.editorialMode === "zwei") add("beteiligung", "Jede neue Aussage und jede Änderung an einer Aussage haben zwei verschiedene Personen der Redaktion freigegeben.");
 
-  // Einig: per step by number, the broadest three in words; the numbers stand on the results page.
-  const carried = r.statements.filter((x) => x.category === "bruecke" && x.profile === "getragen");
+  // Die Lager: what a camp is, which ones there are, who is in none, who stands close to whom.
+  if (r.camps) {
+    add("lager", `Lager sind Gruppen von Menschen, die ähnlich abgestimmt haben. Niemand ordnet sich selbst zu: Die Auswertung bildet die Lager aus den Stimmen. Sie hat ${word(k, false)} gefunden: ${list(sizes)}.`);
+    ctx.descriptions?.forEach((d, g) => {
+      if (d?.trim()) add("lager", `Das ${campLabel(names, g)}: ${d.trim().replace(/\.?$/, ".")}`);
+    });
+    const placed = r.camps.sizes.reduce((a, b) => a + b, 0);
+    const unplaced = p.voters - placed;
+    if (unplaced > 0) {
+      add(
+        "lager",
+        `${cap(num(unplaced, false))} ${unplaced === 1 ? "Teilnehmender hat" : "Teilnehmende haben"} zu wenige Aussagen bewertet, um einem Lager zugeordnet zu werden. Ihre Stimmen stehen in der offenen Abstimmungsmatrix, zählen aber in keinem Lager.`,
+      );
+    }
+    const pairs = pairsText(r, names);
+    if (pairs) add("lager", pairs);
+  }
+
+  // Wie gezählt wurde: every word the findings use, once, before they are used.
+  add(
+    "lesart",
+    `Jede Aussage hat eine Nummer${root ? `, etwa [A${root.nr}] für die Maßnahme selbst` : ""}. Unter dieser Nummer steht sie auf der Ergebnisseite, mit allen Zahlen und den Zitaten, aus denen sie stammt.`,
+    root ? [root.nr] : [],
+  );
+  add(
+    "lesart",
+    `Eine Aussage trägt in einem Lager, wenn dort mindestens ${T} % zustimmen und so viele abgestimmt haben, dass es kein Zufall der kleinen Zahl ist. Trägt sie in ${every} Lagern, ist sie eine Brücke: ein Punkt, auf den sich ein Beschluss stützen kann. Lehnen ${k === 2 ? "beide" : "alle"} Lager eine Aussage ebenso deutlich ab, ist auch das eine Einigung. Wer dazwischen liegt, ist unentschieden.`,
+  );
+  add(
+    "lesart",
+    "Tatsachenfragen lassen sich prüfen, etwa durch ein Gutachten. Liegen Belege nur auf einer Seite und auf der anderen nur Behauptungen, braucht es kein Gutachten mehr, sondern Vermittlung: Jemand muss die Belege dem Lager erklären, das sie nicht glaubt. Wertungsfragen kann kein Gutachten beantworten; sie entscheidet der Rat. Fragen der Ausgestaltung regelt der Rat im Beschluss.",
+  );
+  add(
+    "lesart",
+    `Die Begründung der Stadt hat vier Stufen, die aufeinander aufbauen: ${list(r.steps.map((x) => `„${x.label}“`))}. Eine Stufe hält, wenn kein Einwand gegen sie steht. Sie wackelt, wenn ein Einwand zu einer Tatsache oder zur Ausgestaltung steht. Sie fällt, wenn ein Einwand gegen eine Wertung steht oder eine Wertung der Stadt nicht in ${every} Lagern trägt; das kann keine Evidenz ändern.`,
+  );
+
+  // Einig: per step how many, and the most broadly carried one in words; the full list is on the results page.
+  // Only bridges that passed Stephan's checks; the others follow under "Einigkeit unter Vorbehalt".
+  const carried = r.statements.filter((x) => firmBridge(x) && x.profile === "getragen");
+  const floor = (x: StatementOut) => Math.min(...x.camps.map((c) => pct(c.agree, c.seen)));
+  if (carried.length) {
+    add("einig", `${Every} Lager einigen sich auf ${num(carried.length, true)} ${pl(carried.length, "Aussage", "Aussagen")}.`, carried.map((x) => x.nr));
+  }
+  // An objection every camp agrees with is a bridge too — but against the town's reasoning: said apart.
+  const isObjection = (x: StatementOut) => x.rolle === "beitrag" && x.richtung === "greift_an";
   for (const st of [...r.steps.map((x) => ({ key: x.key as string | null, label: x.label })), { key: null, label: "" }]) {
     const ss = carried.filter((x) => (x.schritt ?? null) === st.key);
     if (!ss.length) continue;
-    const refs = ss.map((x) => `[A${x.nr}]`).join(", ");
+    const pro = ss.filter((x) => !isObjection(x));
+    const best = [...(pro.length ? pro : ss)].sort((a, b) => floor(b) - floor(a) || a.nr - b.nr)[0]!;
+    const where = st.key ? `In der Stufe „${st.label}“` : "Ohne Stufe";
     add(
       "einig",
-      st.key
-        ? `In der Stufe „${st.label}“ ${ss.length === 1 ? "trägt eine Aussage" : `tragen ${fmt(ss.length)} Aussagen`} in ${k === 2 ? "beiden" : "allen"} Lagern: ${refs}.`
-        : `${ss.length === 1 ? "Die Maßnahme selbst trägt" : `${fmt(ss.length)} Aussagen ohne Stufe tragen`} in ${k === 2 ? "beiden" : "allen"} Lagern: ${refs}.`,
-      ss.map((x) => x.nr),
+      ss.length === 1
+        ? `${where} ist es eine: ${ref(best)}, mit ${shares(best, names)} Zustimmung.`
+        : `${where} sind es ${num(ss.length)}. Am breitesten getragen ist ${ref(best)}, mit ${shares(best, names)} Zustimmung.`,
+      [best.nr],
     );
   }
-  const floor = (x: StatementOut) => Math.min(...x.camps.map((c) => pct(c.agree, c.seen)));
-  for (const s of [...carried].sort((a, b) => floor(b) - floor(a) || a.nr - b.nr).slice(0, 3)) {
-    add("einig", `Besonders breit getragen: ${ref(s)}, mit ${shares(s, names)} Zustimmung.`, [s.nr]);
+  const objections = carried.filter(isObjection);
+  if (objections.length) {
+    add(
+      "einig",
+      `${objections.length === 1 ? "Eine davon ist ein Einwand" : `${cap(num(objections.length))} davon sind Einwände`} gegen die Begründung der Stadt, ${pl(objections.length, "dem", "denen")} ${k === 2 ? "beide" : "alle"} Lager zustimmen. Ein Beschluss muss ${pl(objections.length, "ihn", "sie")} beantworten: ${
+        objections.length <= 3 ? list(objections.map((x) => ref(x))) : objections.map((x) => `[A${x.nr}]`).join(", ")
+      }.`,
+      objections.map((x) => x.nr),
+    );
   }
-  const rejected = r.statements.filter((x) => x.profile === "abgelehnt");
+  const rejected = r.statements.filter((x) => x.profile === "abgelehnt" && firmBridge(x));
   if (rejected.length) {
     add(
       "einig",
       rejected.length <= 3
-        ? `${k === 2 ? "Beide" : "Alle"} Lager lehnen ab: ${rejected.map((x) => ref(x)).join(", ")}.`
-        : `${k === 2 ? "Beide" : "Alle"} Lager lehnen ${fmt(rejected.length)} Aussagen ab: ${rejected.map((x) => `[A${x.nr}]`).join(", ")}.`,
+        ? `${Every} Lager lehnen ab: ${rejected.map((x) => ref(x)).join(", ")}.`
+        : `${Every} Lager lehnen ${fmt(rejected.length)} Aussagen ab: ${rejected.map((x) => `[A${x.nr}]`).join(", ")}.`,
       rejected.map((x) => x.nr),
     );
   }
-  for (const s of r.statements.filter((x) => x.category === "warnung")) {
-    add("warnung", `Alle Lager stimmen ${ref(s)} zu (${shares(s, names)}), aber aus gegensätzlichen Gründen: Ein Teil der Beiträge stützt damit die Maßnahme, ein anderer greift sie an. Die Zahl trägt keinen Beschluss.`, [s.nr]);
+  const unchecked = [...carried, ...rejected].filter((x) => x.check?.lot?.status === "zu_wenige");
+  if (unchecked.length) {
+    add(
+      "einig",
+      `${unchecked.length === 1 ? "Bei einer dieser Aussagen ließ" : `Bei ${num(unchecked.length)} dieser Aussagen ließ`} sich die Gegenprobe durch Los nicht machen, weil zu wenige Ausgeloste über ${pl(unchecked.length, "sie", "sie")} abgestimmt haben: ${unchecked.map((x) => `[A${x.nr}]`).join(", ")}. Ob ${pl(unchecked.length, "sie", "sie")} auch bei Menschen ${pl(unchecked.length, "trägt", "tragen")}, die nicht von sich aus mitgemacht haben, ist offen.`,
+      unchecked.map((x) => x.nr),
+    );
   }
-  // Rat and Klären: one sentence says what the group is and who decides; then each statement with its numbers.
-  const groups: { section: SectionKey; items: StatementOut[]; lead: (n: number) => string }[] = [
+  if (carried.length || rejected.length) add("einig", "Die vollständige Liste mit allen Zahlen steht auf der Ergebnisseite.");
+
+  for (const s of r.statements.filter((x) => x.category === "bruecke" && !firmBridge(x))) {
+    const field = s.profile === "abgelehnt" ? "disagree" : "agree";
+    const what = s.profile === "abgelehnt" ? "Ablehnung" : "Zustimmung";
+    const why: string[] = [];
+    if (s.check && !s.check.robust) {
+      why.push(`ohne ein Zehntel der ${what} ${list(s.check.fragile.map((g) => `im ${campLabel(names, g)}`))} fiele sie unter die Schwelle`);
+    }
+    if (s.check?.lot?.status === "faellt") {
+      const low = s.check.lot.camps.flatMap((c, g) => (c.seen && c[field] / c.seen < t ? [`im ${campLabel(names, g)} nur ${fmt(c[field])} von ${fmt(c.seen)}`] : []));
+      why.push(`bei den Ausgelosten ${s.profile === "abgelehnt" ? "lehnen" : "stimmen"} ${list(low)} ${s.profile === "abgelehnt" ? "ab" : "zu"}`);
+    }
+    add(
+      "vorbehalt",
+      `${Every} Lager ${s.profile === "abgelehnt" ? "lehnen" : "stimmen"} ${ref(s)} ${s.profile === "abgelehnt" ? "ab" : "zu"} (${shares(s, names, field)}), aber die Einigkeit ist nicht belastbar: ${why.join("; ")}. Sie trägt einen Beschluss nicht allein.`,
+      [s.nr],
+    );
+  }
+  for (const s of r.statements.filter((x) => x.category === "warnung")) {
+    add("warnung", `${Every} Lager stimmen ${ref(s)} zu (${shares(s, names)}), aber aus gegensätzlichen Gründen: Ein Teil der Beiträge stützt damit die Maßnahme, ein anderer greift sie an. Die Zahl trägt keinen Beschluss.`, [s.nr]);
+  }
+
+  // Rat and Klären: the measure itself first, then one sentence per group (what it is, who decides), then
+  // each statement with who stands where.
+  const sides = (s: StatementOut) => cap(sidesText(s, names, t));
+  if (root && root.category === "streit") {
+    add("rat", `Über die Maßnahme selbst sind sich die Lager nicht einig: ${ref(root)}. ${sides(root)}.`, [root.nr]);
+  }
+  const own = r.statements.filter((x) => x.rolle !== "schluss");
+  // Fact questions where proof stands on one side only (Stephan's "belegt, aber nicht angekommen"): their own section.
+  const mediated = own.filter((x) => mediation(x, t));
+  const study = (x: StatementOut) => x.category === "klaerbar" && !mediation(x, t);
+  const further = mediated.length ? " weiteren" : "";
+  const groups: { section: SectionKey; items: StatementOut[]; lead: (n: number) => string; tail?: (s: StatementOut) => string }[] = [
     {
       section: "rat",
-      items: r.statements.filter((x) => x.category === "streit" && x.typ === "W"),
-      lead: (n) => `${n === 1 ? "Eine Wertungsfrage trennt" : `${cap(word(n))} Wertungsfragen trennen`} die Lager. Kein Gutachten kann ${n === 1 ? "sie" : "sie"} beantworten; ${n === 1 ? "sie gehört" : "sie gehören"} in den Rat, ausdrücklich als Wertentscheidung.`,
+      items: own.filter((x) => x.category === "streit" && isValue(x.typ)),
+      lead: (n) => {
+        const what = `${n === 1 ? "eine Wertungsfrage" : `${num(n)} Wertungsfragen`} die Lager`;
+        const verb = pl(n, "trennt", "trennen");
+        return `${root?.category === "streit" ? `Außerdem ${verb} ${what}` : cap(`${what.replace(" die Lager", "")} ${verb} die Lager`)}. Kein Gutachten kann sie beantworten; ${pl(n, "sie gehört", "sie gehören")} in den Rat, ausdrücklich als Wertentscheidung.`;
+      },
     },
     {
       section: "rat",
-      items: r.statements.filter((x) => x.category === "streit" && x.typ !== "W"),
-      lead: (n) => `${n === 1 ? "Eine Frage der Ausgestaltung trennt" : `${cap(word(n))} Fragen der Ausgestaltung trennen`} die Lager. Der Rat kann ${n === 1 ? "sie" : "sie"} im Beschluss regeln.`,
+      items: own.filter((x) => x.category === "streit" && x.typ === "verfahren"),
+      lead: (n) => `${n === 1 ? "Eine Frage der Ausgestaltung trennt" : `${cap(num(n))} Fragen der Ausgestaltung trennen`} die Lager. Der Rat kann sie im Beschluss regeln.`,
+    },
+    {
+      section: "vermitteln",
+      items: mediated,
+      lead: (n) =>
+        `Bei ${n === 1 ? "einer Tatsachenfrage" : `${num(n)} Tatsachenfragen`} liegen Belege nur auf einer Seite, auf der anderen nur Behauptungen ohne Beleg oder nichts. Trotzdem glaubt nicht jedes Lager, was belegt ist. Empfehlung: kein Gutachten, sondern Vermittlung. Jemand muss die Belege den Lagern erklären, bei denen sie nicht angekommen sind.`,
+      tail: (s) => {
+        const m = mediation(s, t)!;
+        return ` Die Belege sprechen ${m.side === "dafuer" ? "dafür" : "dagegen"}; nicht angekommen ${m.camps.length === s.camps.length ? "in keinem Lager" : `im ${list(m.camps.map((g) => campLabel(names, g)))}`}.`;
+      },
     },
     {
       section: "klaeren",
-      items: r.statements.filter((x) => x.category === "klaerbar"),
-      lead: (n) => `Bei ${n === 1 ? "einer Tatsachenfrage" : `${word(n)} Tatsachenfragen`} sind die Lager uneins. Empfehlung: ein Gutachten, das ${n === 1 ? "sie" : "sie"} vor dem Beschluss klärt.`,
+      items: own.filter((x) => study(x) && x.profile === "trennt"),
+      lead: (n) => `Bei ${n === 1 ? `einer${further} Tatsachenfrage` : `${num(n)}${further} Tatsachenfragen`} sind die Lager uneins. Empfehlung: ein Gutachten, das ${pl(n, "sie", "sie")} vor dem Beschluss klärt.`,
+    },
+    {
+      // R3: a mixed statement the camps are split on also goes here — for its fact part.
+      section: "klaeren",
+      items: own.filter((x) => x.category === "streit" && x.typ === "G"),
+      lead: (n) =>
+        `${n === 1 ? "Eine gemischte Frage" : `${cap(num(n))} gemischte Fragen`} — Tatsache und Wertung in einem Satz — ${pl(n, "trennt", "trennen")} die Lager. Ein Gutachten kann den Tatsachenteil klären; die Wertung bleibt beim Rat.`,
     },
     {
       section: "klaeren",
-      items: r.statements.filter((x) => x.category === "offen" && x.typ === "T"),
-      lead: (n) => `Bei ${n === 1 ? "einer Tatsachenfrage" : `${word(n)} Tatsachenfragen`} hat sich kein Lager festgelegt. Empfehlung: vor dem Beschluss belegen oder ein Gutachten.`,
+      items: own.filter((x) => study(x) && x.profile !== "trennt"),
+      lead: (n) => `Zu ${n === 1 ? `einer${further} Tatsachenfrage` : `${num(n)}${further} Tatsachenfragen`} liegen Belege vor, aber kein Lager hat sich festgelegt. Empfehlung: ein Gutachten.`,
+    },
+    {
+      section: "klaeren",
+      items: own.filter((x) => x.category === "offen" && isFact(x.typ)),
+      lead: (n) => `Bei ${n === 1 ? "einer Tatsachenfrage" : `${num(n)} Tatsachenfragen`} hat sich kein Lager festgelegt, und es liegt kein Beleg vor. Empfehlung: vor dem Beschluss belegen oder ein Gutachten.`,
     },
   ];
   for (const g of groups) {
@@ -174,34 +369,68 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
     add(g.section, g.lead(g.items.length), g.items.map((x) => x.nr));
     for (const s of g.items) {
       // Evidence counts at fact questions only (W7, I10); a value question has no proof.
-      const ev = s.typ === "T" ? evidenceText(s) : null;
-      add(g.section, `${ref(s)}: ${shares(s, names)} stimmen zu.${ev ? ` Belege. ${ev}` : ""}`, [s.nr]);
+      const ev = isFact(s.typ) ? evidenceText(s) : null;
+      add(g.section, `${ref(s)}: ${sides(s)}.${ev ? ` Belege. ${ev}` : ""}${g.tail?.(s) ?? ""}`, [s.nr]);
     }
   }
 
-  // Schritte
+  // Schritte: each step's verdict, what stands against it, and which of the town's values do not carry.
   r.steps.forEach((st, i) => {
-    const nrs = r.statements.filter((s) => s.entries.some((e) => e.step === st.key && e.role === "greift_an")).map((s) => s.nr);
-    add("schritte", `Stufe ${i + 1} „${st.label}“: ${stepText(st, r)}`, nrs);
+    const standing: { text: string; nr: number }[] = [];
+    for (const s of r.statements) {
+      for (const e of s.entries) {
+        if (e.step !== st.key || e.role !== "greift_an" || e.status !== "haelt") continue;
+        // An entry with its own attack wording is a contradiction of the statement itself.
+        standing.push(e.attack ? { text: `der Widerspruch gegen ${ref(s)}`, nr: s.nr } : { text: ref(s), nr: s.nr });
+      }
+    }
+    // The town's values that not every camp carries — unless a standing contradiction already names them.
+    const weakValues = r.statements.filter(
+      (s) =>
+        s.rolle === "praemisse" &&
+        isValue(s.typ) &&
+        s.entries.some((e) => e.step === st.key && e.role === "stuetzt" && e.status !== "getragen") &&
+        !standing.some((x) => x.nr === s.nr),
+    );
+    const parts = [`Stufe ${i + 1} „${st.label}“: ${stepText(st, r)}`];
+    if (standing.length) {
+      const shown = standing.slice(0, 3);
+      parts.push(`${standing.length === 1 ? "Der Einwand, der steht" : standing.length <= 3 ? "Die Einwände, die stehen" : "Darunter"}: ${list(shown.map((x) => x.text))}.`);
+    }
+    if (weakValues.length) {
+      parts.push(`Nicht in ${every} Lagern getragen ${weakValues.length === 1 ? "ist die Wertung" : "sind die Wertungen"} der Stadt ${list(weakValues.map((x) => ref(x)))}.`);
+    }
+    add("schritte", parts.join(" "), [...new Set([...standing.slice(0, 3).map((x) => x.nr), ...weakValues.map((x) => x.nr)])]);
   });
 
   // Lücken
   const qLabel = (key: string) => ctx.questions.find((q) => q.key === key)?.label ?? key;
-  const stepNo = (key: string) => r.steps.findIndex((x) => x.key === key) + 1;
   for (const g of r.gaps.unasked) {
-    add("luecken", `Zur Prüffrage „${qLabel(g.question)}“ in der Stufe ${stepNo(g.step)} hat niemand etwas gesagt, weder Einwand noch Antwort. Vor einem Beschluss zu schließen, durch die Verwaltung oder eine gezielte Nachfrage.`);
+    add("luecken", `Den Einwand „${qLabel(g.question)}“ zur Stufe „${stepLabel(g.step)}“ hat niemand erhoben, und niemand hat ihn beantwortet. Vor einem Beschluss zu schließen, durch die Verwaltung oder eine gezielte Nachfrage.`);
   }
   const attacksOnly = r.gaps.oneSided.filter((g) => g.direction === "greift_an");
   const supportOnly = r.gaps.oneSided.filter((g) => g.direction === "stuetzt");
-  const named = (gs: typeof attacksOnly) => list(gs.map((g) => `„${qLabel(g.question)}“ (Stufe ${stepNo(g.step)})`));
-  if (attacksOnly.length) add("luecken", `Nur als Einwand vorgebracht, ohne Antwort: ${named(attacksOnly)}. Die Stadt sollte die Antwort nachliefern.`, attacksOnly.flatMap((g) => g.nodes));
-  if (supportOnly.length) add("luecken", `Nur von der stützenden Seite angesprochen: ${named(supportOnly)}. Von denen, die das anders sehen, liegt dazu nichts vor.`, supportOnly.flatMap((g) => g.nodes));
+  const named = (gs: typeof attacksOnly) => list(gs.map((g) => `„${qLabel(g.question)}“ (Stufe „${stepLabel(g.step)}“)`));
+  if (attacksOnly.length) {
+    add("luecken", `Nur als Einwand vorgebracht, ohne Antwort der Stadt oder anderer Beteiligter: ${named(attacksOnly)}. Die Stadt sollte die Antwort nachliefern.`, attacksOnly.flatMap((g) => g.nodes));
+  }
+  if (supportOnly.length) {
+    add(
+      "luecken",
+      `Zu ${supportOnly.length === 1 ? "einem möglichen Einwand" : `${num(supportOnly.length, false)} möglichen Einwänden`} gibt es nur Beiträge, die die Stadt stützen, und keinen, der widerspricht: ${named(supportOnly)}.`,
+      supportOnly.flatMap((g) => g.nodes),
+    );
+  }
   if (r.gaps.unattacked.length) {
     const u = r.gaps.unattacked;
     add(
       "luecken",
-      u.length === 1 ? `Die Behauptung der Stadt ${ref(by(u[0]!))} hat niemand angegriffen.` : `${fmt(u.length)} Behauptungen der Stadt hat niemand angegriffen: ${u.map((nr) => `[A${nr}]`).join(", ")}.`,
-      u,
+      u.length === 1
+        ? `Die Behauptung der Stadt ${ref(by(u[0]!))} hat niemand angegriffen.`
+        : u.length <= 3
+          ? `${cap(num(u.length, false))} Behauptungen aus der Begründung der Stadt hat niemand angegriffen: ${list(u.map((nr) => ref(by(nr))))}.`
+          : `${cap(num(u.length, false))} Behauptungen aus der Begründung der Stadt hat niemand angegriffen, darunter ${list(u.slice(0, 2).map((nr) => ref(by(nr))))}. Alle stehen auf der Ergebnisseite.`,
+      u.length <= 3 ? u : u.slice(0, 2),
     );
   }
 
@@ -209,19 +438,161 @@ export function conclusions(r: Ergebnis, names: CampNames, ctx: ReportContext): 
   const sat = r.saturation;
   add(
     "belastbarkeit",
-    sat.saturated
-      ? `Die Debatte gilt als ausgeschöpft: Die letzten ${fmt(sat.streak)} Eingaben brachten keinen neuen Punkt.`
+    !sat.inputs
+      ? "Eigene Punkte oder Stellungnahmen gab es nicht; ob die Debatte ausgeschöpft war, lässt sich nicht sagen."
+      : sat.saturated
+      ? `Die Debatte gilt als ausgeschöpft: ${quietSince(sat)} ist kein neuer Punkt dazugekommen.`
       : `Die Debatte war nicht ausgeschöpft: Von ${fmt(sat.inputs)} Eingaben brachten ${fmt(sat.newPoints)} einen neuen Punkt, ${sat.streak ? `zuletzt ${fmt(sat.streak)} in Folge keinen` : "auch die letzte noch"}; ausgeschöpft wäre sie erst nach ${fmt(sat.window)} Eingaben ohne Neues.`,
   );
+  const bridges = r.statements.filter((x) => x.category === "bruecke" && x.check);
+  if (bridges.length) {
+    const fragile = bridges.filter((x) => !x.check!.robust);
+    add(
+      "belastbarkeit",
+      fragile.length
+        ? `${fragile.length === 1 ? "Eine Brücke hängt" : `${cap(word(fragile.length))} Brücken hängen`} an wenigen Stimmen: ${fragile.map((x) => `[A${x.nr}]`).join(", ")}. Alle anderen halten auch, wenn man in jedem Lager ein Zehntel der Stimmen herausnimmt, die sie tragen.`
+        : "Jede Brücke hält auch, wenn man in jedem Lager ein Zehntel der Stimmen herausnimmt, die sie tragen. Keine hängt an wenigen Stimmen.",
+      fragile.map((x) => x.nr),
+    );
+    const lot = lotSummary(r);
+    if (!lot) {
+      add("belastbarkeit", "Eine Gegenprobe durch Los gab es nicht. Ob die Brücken auch bei Menschen tragen, die nicht von sich aus mitgemacht haben, ist offen.");
+    } else {
+      const a = [
+        lot.firm ? `${num(lot.firm)} auch bei den Ausgelosten` : "",
+        lot.onlySelf ? `${num(lot.onlySelf)} nur bei denen, die von sich aus mitgemacht haben` : "",
+      ].filter(Boolean);
+      let text = `Gegenprobe durch Los mit ${fmt(lot.drawn)} ausgelosten Teilnehmenden: `;
+      if (lot.bridges === 1) {
+        text += lot.firm ? "Die eine Brücke trägt auch bei den Ausgelosten" : lot.onlySelf ? "Die eine Brücke trägt nur bei denen, die von sich aus mitgemacht haben" : "Die eine Brücke ließ sich nicht prüfen";
+      } else text += a.length ? `Von ${num(lot.bridges)} Brücken tragen ${list(a)}` : `Von ${num(lot.bridges)} Brücken ließ sich keine prüfen`;
+      if (lot.tooFew) text += a.length && lot.bridges > 1 ? `; bei ${lot.tooFew === 1 ? "einer" : num(lot.tooFew)} haben zu wenige Ausgeloste abgestimmt` : ", weil zu wenige Ausgeloste abgestimmt haben";
+      add("belastbarkeit", `${text}.`, r.statements.filter((x) => x.check?.lot?.status === "faellt").map((x) => x.nr));
+    }
+    // T2: the same check among those who used a household code.
+    const confirmed = r.participation.confirmed ?? 0;
+    const withCheck = r.statements.filter((s) => s.category === "bruecke" && s.check?.confirmed);
+    if (confirmed && withCheck.length) {
+      const holds = withCheck.filter((s) => s.check!.confirmed!.status === "haelt").length;
+      const falls = withCheck.filter((s) => s.check!.confirmed!.status === "faellt");
+      add(
+        "belastbarkeit",
+        `Mit Haushaltscode haben ${fmt(confirmed)} Teilnehmende abgestimmt. Bei ihnen ${holds === 1 ? "trägt eine" : `tragen ${num(holds)}`} von ${num(withCheck.length)} Brücken${falls.length ? `, ${falls.length === 1 ? "eine trägt" : `${num(falls.length)} tragen`} nicht: ${falls.map((x) => `[A${x.nr}]`).join(", ")}` : ""}.`,
+        falls.map((x) => x.nr),
+      );
+    }
+  }
   if (r.camps) {
     const s = r.camps.silhouette;
-    add("belastbarkeit", s >= 0.5 ? "Die Lager sind deutlich voneinander getrennt." : s >= 0.25 ? "Die Lager sind erkennbar voneinander getrennt." : "Die Lager sind nur schwach voneinander getrennt; die Zahlen sind mit Vorsicht zu lesen.");
+    add(
+      "belastbarkeit",
+      s >= 0.5
+        ? "Die Lager sind deutlich voneinander getrennt: Wer zu einem Lager gehört, stimmt seinem Lager klar ähnlicher ab als den anderen."
+        : s >= 0.25
+          ? "Die Lager sind erkennbar voneinander getrennt, die Übergänge aber fließend."
+          : "Die Lager sind nur schwach voneinander getrennt; die Zahlen sind mit Vorsicht zu lesen.",
+    );
   }
   add(
     "belastbarkeit",
     `Jede Zahl dieses Berichts ist aus der offenen Abstimmungsmatrix nachrechenbar (Ergebnis Version ${ctx.resultVersion}, Prüfsumme ${r.matrixHash.slice(0, 12)}). Wertungsfragen hat die Maschine zu keinem Zeitpunkt entschieden.`,
   );
 
+  return out.map((s, i) => ({ ...s, id: `S${i + 1}` }));
+}
+
+/**
+ * R1 for a procedure with too few people for camps: counts over everyone and the arguments, step by
+ * step. No sentence says a statement carries or a step holds; that needs camps.
+ */
+function smallConclusions(r: Ergebnis, ctx: ReportContext): Satz[] {
+  const out: Omit<Satz, "id">[] = [];
+  const add = (section: SectionKey, text: string, refs: number[] = []) => out.push({ section, text, refs });
+  const p = r.participation;
+  const h = smallHeadline(r);
+  const got = r.clusterable === 0 ? "hat das niemand" : r.clusterable === 1 ? "hat das eine Person" : `haben das ${num(r.clusterable, false)} Personen`;
+  add(
+    "ergebnis",
+    `${fmt(p.voters)} ${pl(p.voters, "Person hat", "Menschen haben")} über ${r.statements.length} Aussagen zur Maßnahme abgestimmt. ` +
+      (alike(r)
+        ? `Lager, also Gruppen, die ähnlich abstimmen, zeigen sich dabei nicht: ${cap(num(r.clusterable, false))} haben genug Aussagen bewertet, aber so ähnlich, dass sich keine Gruppen unterscheiden lassen.`
+        : `Das sind zu wenige für Lager, also Gruppen, die ähnlich abstimmen: Dafür müssten mindestens ${r.needed} Menschen genug Aussagen bewertet haben, hier ${got}.`),
+  );
+  add(
+    "ergebnis",
+    `Deshalb zählt dieser Bericht die Stimmen aller zusammen. ${h.rest.map((x) => x.text).join("")} Ob eine Aussage über Lager hinweg trägt, wo der Streit liegt und ob die Begründung hält, lässt sich so nicht sagen.`,
+  );
+
+  const ps = participationSentences(r);
+  add("beteiligung", ps.took);
+  if (ps.how) add("beteiligung", ps.how);
+  if (ps.came) add("beteiligung", ps.came);
+  if (ctx.fictional) add("beteiligung", "Dies ist ein Beispiel mit erfundenen Inhalten, kein echtes Verfahren.");
+  // T1: who took part, as far as people said.
+  if (r.angaben && r.angaben.gemacht) {
+    const share = (o: Record<string, number>) =>
+      Object.entries(o)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) => `${k} ${Math.round((100 * n) / r.angaben!.gemacht)} %`)
+        .join(", ");
+    const parts = [
+      Object.keys(r.angaben.stadtteile).length ? `nach Stadtteil ${share(r.angaben.stadtteile)}` : "",
+      Object.keys(r.angaben.alter).length ? `nach Alter ${share(r.angaben.alter)}` : "",
+    ].filter(Boolean);
+    add(
+      "beteiligung",
+      `Freiwillige Angaben machten ${fmt(r.angaben.gemacht)} von ${fmt(r.angaben.von)} Teilnehmenden${parts.length ? `: ${parts.join("; ")}` : ""}.${r.angaben.fehlen.length ? ` Aus ${r.angaben.fehlen.length === 1 ? "dem Stadtteil" : "den Stadtteilen"} ${r.angaben.fehlen.join(", ")} hat niemand eine Angabe gemacht.` : ""}`,
+    );
+  }
+  // T4: the emergency brake.
+  if (r.notbremse) {
+    add(
+      "beteiligung",
+      `Die Stadt hat am ${new Date(r.notbremse.am).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })} die Notbremse gezogen: ${r.notbremse.grund.replace(/\.?$/, ".")} Ausgewertet sind deshalb nur die Stimmen von ${fmt(r.notbremse.basis)} ausgelosten oder mit Haushaltscode bestätigten Teilnehmenden; die Landkarte der Argumente gilt unverändert.`,
+    );
+  }
+  if (ctx.editorialMode === "ki") add("beteiligung", "Neue Punkte hat die Maschine ohne menschliche Freigabe entschieden; die Redaktion hat Stichproben geprüft.");
+  if (ctx.editorialMode === "zwei") add("beteiligung", "Jede neue Aussage und jede Änderung an einer Aussage haben zwei verschiedene Personen der Redaktion freigegeben.");
+
+  const root = r.statements.find((s) => s.rolle === "schluss");
+  add(
+    "lesart",
+    `Jede Aussage hat eine Nummer${root ? `, etwa [A${root.nr}] für die Maßnahme selbst` : ""}. Unter dieser Nummer steht sie auf der Ergebnisseite, mit allen Zahlen und den Zitaten, aus denen sie stammt.`,
+    root ? [root.nr] : [],
+  );
+  add("lesart", `Die Begründung der Stadt hat vier Stufen, die aufeinander aufbauen: ${list(r.steps.map((x) => `„${x.label}“`))}. Zu jeder Stufe steht unten, was sie stützt und was sie angreift.`);
+
+  // The measure first, then every statement anyone voted on, in display order.
+  for (const s of r.statements.filter((x) => x.total.seen > 0)) {
+    add("stimmen", `${s.rolle === "schluss" ? "Zur Maßnahme selbst, " : ""}${ref(s)}: ${countLine(s)}`, [s.nr]);
+  }
+  const silent = r.statements.filter((x) => x.total.seen === 0);
+  if (silent.length) add("stimmen", `Zu ${fmt(silent.length)} ${silent.length === 1 ? "Aussage" : "Aussagen"} hat niemand abgestimmt: ${silent.map((x) => `[A${x.nr}]`).join(", ")}.`, silent.map((x) => x.nr));
+
+  r.steps.forEach((st, i) => {
+    const nrs = r.statements.filter((s) => s.entries.some((e) => e.step === st.key)).map((s) => s.nr);
+    add("schritte", `Stufe ${i + 1} „${st.label}“: ${stepCountText(st)}`, nrs);
+  });
+
+  const qLabel = (key: string) => ctx.questions.find((q) => q.key === key)?.label ?? key;
+  const stepLabel = (key: string) => r.steps.find((x) => x.key === key)?.label ?? key;
+  for (const g of r.gaps.unasked) {
+    add("luecken", `Den Einwand „${qLabel(g.question)}“ zur Stufe „${stepLabel(g.step)}“ hat niemand erhoben, und niemand hat ihn beantwortet.`);
+  }
+  const attacksOnly = r.gaps.oneSided.filter((g) => g.direction === "greift_an");
+  if (attacksOnly.length) {
+    add(
+      "luecken",
+      `Nur als Einwand vorgebracht, ohne Antwort: ${list(attacksOnly.map((g) => `„${qLabel(g.question)}“ (Stufe „${stepLabel(g.step)}“)`))}. Die Stadt sollte die Antwort nachliefern.`,
+      attacksOnly.flatMap((g) => g.nodes),
+    );
+  }
+
+  add("belastbarkeit", `Bei ${fmt(p.voters)} ${p.voters === 1 ? "Person" : "Teilnehmenden"} sind die Zählungen ein Stimmungsbild, keine belastbare Mehrheit.`);
+  add(
+    "belastbarkeit",
+    `Jede Zahl dieses Berichts ist aus der offenen Abstimmungsmatrix nachrechenbar (Ergebnis Version ${ctx.resultVersion}, Prüfsumme ${r.matrixHash.slice(0, 12)}). Wertungsfragen hat die Maschine zu keinem Zeitpunkt entschieden.`,
+  );
   return out.map((s, i) => ({ ...s, id: `S${i + 1}` }));
 }
 
@@ -236,7 +607,8 @@ Regeln:
 4. Aussagen zitierst du wörtlich in „…“ mit ihrer Nummer in eckigen Klammern, genau wie in den Sätzen: „…“ [A14]. Steht im Satz nur die Nummer, nennst du nur die Nummer. Nenne keine Nummer, die nicht in deinen Sätzen steht.
 5. Lager nennst du genau so, wie die Sätze sie nennen.
 6. Schreib klar und ohne Fachjargon, in kurzen Sätzen. Mach aus den Sätzen eines Abschnitts zusammenhängende Absätze, nicht einen Absatz je Satz; wiederhole nicht, was ein Leitsatz schon sagt. Lass dabei keinen Satz weg.
-7. Reihenfolge: die Abschnitte wie in der Liste.`;
+7. Reihenfolge: die Abschnitte wie in der Liste, und innerhalb eines Abschnitts die Sätze in ihrer Reihenfolge.
+8. „Das Wichtigste“ muss für sich verständlich sein: Wer nur diesen Abschnitt liest, erfährt, welche Lager es gibt, worauf sie sich einigen und was sie trennt. Erkläre Begriffe dort so, wie die Sätze es tun, nicht anders.`;
 
 export const reportOutput = z
   .object({
@@ -316,7 +688,13 @@ export function checkRules(sentences: Satz[], text: Absatz[]): Issue[] {
     const ss = own.filter((s): s is Satz => !!s);
     const nums = new Set(ss.flatMap((s) => [...numbersIn(s.text)]));
     const refs = new Set(ss.flatMap((s) => [...s.refs, ...refsIn(s.text)]));
-    for (const x of numbersIn(a.text)) if (!nums.has(x)) issues.push({ absatz: n, text: `Absatz ${n} nennt die Zahl ${x}, die in seinen Sätzen nicht vorkommt.` });
+    // "eine Brücke" in a sentence may read "1 Brücke" in the text (the writer is told to use digits); the
+    // article is not counted as a number, so "1" passes wherever its sentences say "ein…".
+    const saysOne = ss.some((s) => /\bein(e|er|en|em|es)?\b/i.test(s.text));
+    for (const x of numbersIn(a.text)) {
+      if (nums.has(x) || (x === "1" && saysOne)) continue;
+      issues.push({ absatz: n, text: `Absatz ${n} nennt die Zahl ${x}, die in seinen Sätzen nicht vorkommt.` });
+    }
     for (const x of refsIn(a.text)) if (!refs.has(x)) issues.push({ absatz: n, text: `Absatz ${n} nennt Aussage [A${x}], die in seinen Sätzen nicht vorkommt.` });
   });
   for (const s of sentences) if (!cited.has(s.id)) issues.push({ absatz: null, text: `Satz ${s.id} kommt im Text nicht vor: „${s.text.slice(0, 80)}${s.text.length > 80 ? "…" : ""}“` });

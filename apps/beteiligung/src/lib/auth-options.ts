@@ -8,7 +8,7 @@ import type { BetterAuthOptions } from "better-auth";
  * scripts/auth-sql.ts — keep both in step).
  */
 export const authOptions = {
-  appName: "Landkarte des Streits",
+  appName: "streit.bar",
   // No screen uses these, and on a shared demo account they would let one visitor lock out the others.
   disabledPaths: [
     "/change-password",
@@ -21,14 +21,29 @@ export const authOptions = {
     "/revoke-other-sessions",
     "/link-social",
     "/unlink-account",
+    // Nothing on the site needs these over HTTP either; some would hand out session rows (IP address, browser)
+    // of everyone on the shared demo account. Sign-in, sign-out and the reset run through our server actions.
+    "/list-sessions",
+    "/update-session",
+    "/verify-password",
+    "/list-accounts",
+    "/account-info",
+    "/get-access-token",
+    "/refresh-token",
+    "/send-verification-email",
+    "/verify-email",
+    "/sign-in/social",
+    "/sign-up/email",
+    "/delete-user/callback",
   ],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 10,
-    // No mail provider yet: accounts work without confirming the address.
+    // Accounts come from emailed invitations (lib/team.ts), whose link already proves the address.
     requireEmailVerification: false,
-    // New accounts only where SIGNUP_OPEN=1 (local); on the public server only existing accounts log in.
-    disableSignUp: process.env.SIGNUP_OPEN !== "1",
+    // Better Auth's own sign-up endpoint stays off: accounts are created by our server actions only,
+    // after the registration code (lib/signup.ts) or an invitation (lib/team.ts) was checked.
+    disableSignUp: true,
   },
   user: {
     modelName: "auth_user",
@@ -65,6 +80,3 @@ export const authOptions = {
     fields: { expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at" },
   },
 } satisfies BetterAuthOptions;
-
-/** Can new municipalities sign up here? Off unless SIGNUP_OPEN=1 — a public server would otherwise run the machine for anyone. */
-export const signupOpen = () => process.env.SIGNUP_OPEN === "1";

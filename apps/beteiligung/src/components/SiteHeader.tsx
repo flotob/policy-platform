@@ -2,6 +2,8 @@ import Link from "next/link";
 
 import { getStaff } from "@/lib/session";
 
+import { SiteNav } from "./SiteNav";
+
 /** Public header: the product, the way in for municipalities. */
 export async function SiteHeader() {
   const staff = await getStaff();
@@ -13,24 +15,9 @@ export async function SiteHeader() {
             <i className="ga" />
             <i className="gb" />
           </span>
-          Landkarte des Streits
+          streit.bar
         </Link>
-        <nav className="site-nav" aria-label="Hauptnavigation">
-          <Link href="/#ablauf">So funktioniert es</Link>
-          <Link href="/musterstadt/solarpflicht">Beispiel</Link>
-          {staff ? (
-            <Link href="/verwaltung" className="btn btn-small">
-              Zur Verwaltung
-            </Link>
-          ) : (
-            <>
-              <Link href="/anmelden">Anmelden</Link>
-              <Link href="/registrieren" className="btn btn-small">
-                Verfahren anlegen
-              </Link>
-            </>
-          )}
-        </nav>
+        <SiteNav staff={!!staff} />
       </div>
     </header>
   );

@@ -8,7 +8,7 @@
 import { randomBytes } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { checkShortStatement, KERN_SHORT_FAMILY, PERSONAL_FROM, syncDerivedVotes, type MatchNode, type ShortCheck } from "@policy/pipeline/kern";
+import { checkShortStatement, KERN_SHORT_FAMILY, obviousInstruction, PERSONAL_FROM, syncDerivedVotes, type MatchNode, type ShortCheck } from "@policy/pipeline/kern";
 
 import type { Campaign } from "./campaigns";
 import { getDb } from "./db";
@@ -33,6 +33,10 @@ export interface ShortRun {
 
 /** B6, Jev only, while the citizen waits. Without a check the point simply goes to the editors. */
 export async function runShortCheck(c: C, text: string, nodes?: MatchNode[]): Promise<ShortRun> {
+  // Text that speaks to the machine is never offered as "Meinen Sie das?": it goes to the editors, flagged (R4).
+  if (obviousInstruction(text)) {
+    return { check: { outcome: "neu", node: null, stance: 1, aim: null, pArgument: 1, pPersonal: 0, match: null }, answers: {}, model: null, requestId: null };
+  }
   const kc = kernCampaign(c, c.tenant.name);
   const deps = await kernDeps((m) => console.log(`[tuer2] ${m}`));
   try {
@@ -89,13 +93,24 @@ export async function answerShort(c: C, s: Row, answer: "ja" | "nein"): Promise<
   if (decided.answer && decided.answer !== "offen") return;
   const db = getDb();
   const text = s.text as string;
+  // The answer is claimed once, atomically: a double click, or "Ja" and "Nein" racing, must not give a
+  // stored answer that disagrees with the recorded vote (or a duplicate-move error).
+  const claim = (tx: Pick<typeof db, "execute">, value: "ja" | "nein") =>
+    tx.execute(sql`
+      UPDATE judgments SET decided = decided || ${JSON.stringify({ answer: value })}::jsonb
+      WHERE subject_kind = 'submission' AND subject_id = ${s.id as string} AND family = ${KERN_SHORT_FAMILY}
+        AND COALESCE(decided->>'answer', 'offen') = 'offen'
+      RETURNING id`);
+  let linked = false;
   if (answer === "ja" && decided.node) {
-    await db.transaction(async (tx) => {
+    linked = await db.transaction(async (tx) => {
       const n = await tx.execute(sql`
         SELECT id, text, label, typ, schritt, frage, richtung, einwand FROM map_points
-        WHERE id = ${decided.node} AND consultation_id = ${c.consultationId} AND status = 'released'`);
+        WHERE id = ${decided.node} AND consultation_id = ${c.consultationId} AND status = 'released' FOR SHARE`);
       const node = n.rows[0] as Row | undefined;
-      if (!node) return;
+      // The point was hidden or withdrawn meanwhile: the text goes to the editors instead (below).
+      if (!node) return false;
+      if (!(await claim(tx, "ja")).rows.length) return true; // answered already
       const own = (node.richtung as string | null) ?? null;
       const richtung = decided.aim ?? (decided.stance === -1 ? flip(own) : own);
       // Names a private person: the vote counts, the words are never shown in public.
@@ -104,21 +119,18 @@ export async function answerShort(c: C, s: Row, answer: "ja" | "nein"): Promise<
         INSERT INTO moves (tenant_id, consultation_id, submission_id, ord, quote, span_start, span_end, kern, aussage, label, typ, schritt,
                            frage, richtung, einwand, beleg, flags, match, route, state, map_point_id, stance, decided_by, decided_at, decision)
         VALUES (${c.tenantId}, ${c.consultationId}, ${s.id as string}, 0, ${text}, 0, ${text.length}, ${text}, ${node.text as string},
-                ${node.label as string}, ${node.typ === "W" || node.typ === "T" || node.typ === "verfahren" ? (node.typ as string) : "W"},
+                ${node.label as string}, ${node.typ === "W" || node.typ === "T" || node.typ === "G" || node.typ === "verfahren" ? (node.typ as string) : "W"},
                 ${(node.schritt as string | null) ?? null}, ${(node.frage as string | null) ?? null}, ${richtung},
                 ${(node.einwand as string | null) ?? null}, 'keine', ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(flags)}::jsonb)),
                 ${JSON.stringify(decided.match)}, ${decided.stance === -1 ? "gegenteil" : "auto"},
                 'verknuepft', ${node.id as string},
-                ${decided.stance}, 'teilnehmer', now(), ${JSON.stringify({ action: "vom_verfasser_bestaetigt" })})`);
-      await tx.execute(sql`
-        UPDATE judgments SET decided = decided || '{"answer":"ja"}'::jsonb
-        WHERE subject_kind = 'submission' AND subject_id = ${s.id as string} AND family = ${KERN_SHORT_FAMILY}`);
+                ${decided.stance}, 'teilnehmer', now(), ${JSON.stringify({ action: "vom_verfasser_bestaetigt" })})
+        ON CONFLICT (submission_id, ord) DO NOTHING`);
+      return true;
     });
-    await syncDerivedVotes(db, c.consultationId);
-  } else {
-    await db.execute(sql`
-      UPDATE judgments SET decided = decided || ${JSON.stringify({ answer: "nein" })}::jsonb
-      WHERE subject_kind = 'submission' AND subject_id = ${s.id as string} AND family = ${KERN_SHORT_FAMILY}`);
-    await enqueue(c.tenantId, c.id, "kurzaussage", null, s.id as string);
+    if (linked) await syncDerivedVotes(db, c.consultationId);
+  }
+  if (!linked) {
+    if ((await claim(db, "nein")).rows.length) await enqueue(c.tenantId, c.id, "kurzaussage", null, s.id as string);
   }
 }

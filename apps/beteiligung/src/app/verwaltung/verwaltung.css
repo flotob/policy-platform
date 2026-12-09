@@ -1,6 +1,11 @@
 /* Staff workspace: quiet, dense enough to work in, one primary action per screen. */
 .ws-head { border-bottom: 1px solid var(--line); background: var(--panel); }
 .ws-viewer { background: color-mix(in srgb, var(--ga) 14%, var(--bg)); color: var(--ink); padding-block: 8px; border-bottom: 1px solid var(--line); }
+.ws-confirm { background: var(--warn-soft); color: var(--ink); padding-block: 10px; border-bottom: 1px solid var(--line); }
+.ws-confirm-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ws-confirm-in > p:first-child { flex: 1 1 420px; }
+.ws-confirm-ok { flex-basis: 100%; color: var(--agree); }
+.ws-confirm-err { flex-basis: 100%; color: var(--danger); }
 .ws-head-in { display: flex; align-items: center; gap: 20px; min-height: 60px; flex-wrap: wrap; padding-block: 8px; }
 .ws-tenant { font-weight: 600; padding-left: 20px; border-left: 1px solid var(--line); text-decoration: none; }
 .ws-tenant:hover { text-decoration: underline; }
@@ -27,6 +32,8 @@
 .ws-link { font-family: var(--serif); font-size: 18px; font-weight: 600; text-decoration: none; }
 .ws-link:hover { text-decoration: underline; }
 .ws-q { display: block; margin-top: 2px; }
+/* An open participation that brings nothing new any more (E3): the town is told, the town closes. */
+.ws-hint { display: block; margin-top: 4px; color: var(--warn); font-weight: 600; }
 
 .state { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 5px; background: var(--line); color: var(--ink-2); white-space: nowrap; }
 .state-vorbereitung { background: var(--warn-soft); color: var(--warn); }
@@ -40,10 +47,7 @@
 .form-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
 .form-status { font-size: 14px; }
 .form-status.ok { color: var(--agree); }
-.field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; }
 .textarea.tall { min-height: 180px; }
-fieldset.plain { border: 0; padding: 0; margin: 0 0 22px; display: grid; gap: 10px; }
-fieldset.plain legend { font-weight: 600; font-size: 14px; margin-bottom: 8px; padding: 0; }
 .steps-edit { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px 4px; margin: 0 0 20px; background: var(--bg); }
 .steps-edit legend { font-weight: 600; font-size: 15px; padding: 0 6px; }
 .steps-edit > .hint { display: block; margin-bottom: 18px; font-size: 13px; color: var(--ink-2); max-width: 64ch; }
@@ -68,6 +72,11 @@ fieldset.plain legend { font-weight: 600; font-size: 14px; margin-bottom: 8px; p
 .file-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
 .file-list li:first-child { border-top: 0; }
 .file-list .tag { margin-left: 0; }
+/* A town document on the procedure's public page (B1): its own row under the file. */
+.file-list .doc-pub { grid-column: 1 / -1; font-size: 14px; }
+.file-list .doc-pub summary { cursor: pointer; color: var(--ink-2); }
+.doc-pub-form { display: grid; gap: 10px; margin-top: 10px; max-width: 560px; }
+.doc-pub-form .check { display: flex; gap: 8px; align-items: center; }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-form { border-top: 1px solid var(--line); padding-top: 16px; }
 
@@ -81,7 +90,6 @@ fieldset.plain legend { font-weight: 600; font-size: 14px; margin-bottom: 8px; p
   .cp-body { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .cp-nav { position: static; display: flex; flex-wrap: wrap; gap: 6px; }
   .cp-nav a { border: 1px solid var(--line); }
-  .field-row { grid-template-columns: minmax(0, 1fr); }
   .ws-table thead { display: none; }
   .ws-table, .ws-table tbody, .ws-table tr, .ws-table td { display: block; }
   .ws-table td { border-bottom: 0; padding: 6px 16px; }
@@ -101,9 +109,9 @@ fieldset.plain legend { font-weight: 600; font-size: 14px; margin-bottom: 8px; p
 /* What the machine is doing for this campaign. */
 .machine { margin-top: 16px; padding: 10px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--agree); font-size: 14px; display: grid; gap: 8px; }
 .machine.busy { border-left-color: var(--ga); }
-.machine .pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ga); margin-right: 8px; vertical-align: 1px; animation: pulse 1.4s ease-in-out infinite; }
+.machine .pulse, .au .pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ga); margin-right: 8px; vertical-align: 1px; animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .machine .pulse { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .machine .pulse, .au .pulse { animation: none; } }
 .machine-fail { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: var(--danger); }
 .machine-fail p { flex: 1 1 320px; }
 .cp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
@@ -111,3 +119,77 @@ fieldset.plain legend { font-weight: 600; font-size: 14px; margin-bottom: 8px; p
 .cp-h3 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
 .invites { display: grid; gap: 10px; max-width: 560px; }
 .invites-form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* Team and municipalities */
+.ws-nav { display: flex; gap: 4px; font-size: 14px; }
+.ws-nav a { padding: 6px 10px; border-radius: 6px; text-decoration: none; color: var(--ink-2); }
+.ws-nav a:hover { background: var(--bg); color: var(--ink); }
+.team-table td { vertical-align: middle; }
+.team-table .nowrap { white-space: nowrap; }
+.team-invite .field-row { align-items: start; }
+.team-section { margin-top: 36px; }
+.team-section h2 { font-family: var(--serif); font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+.team-section > p { max-width: 62ch; }
+.team-invite { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px 16px; }
+.team-roles { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+.team-roles legend { margin-bottom: 6px; }
+.team-role { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+.team-inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.team-inline .select { width: auto; min-height: 34px; padding-block: 4px; font-size: 14px; }
+.team-invites { list-style: none; margin: 12px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.team-invites li { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 16px; }
+.team-invites li + li { border-top: 1px solid var(--line); }
+.team-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.team-link { margin-top: 12px; }
+.team-link .input { font-family: var(--mono, monospace); font-size: 13px; }
+.logo-form .logo-preview { display: block; max-height: 64px; max-width: 240px; margin-bottom: 16px; }
+.kv { display: grid; grid-template-columns: 160px 1fr; gap: 8px 16px; }
+.kv dt { font-weight: 600; font-size: 14px; }
+.letter { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.letter h3 { font-family: var(--serif); font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+.start { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; margin-bottom: 28px; display: grid; gap: 12px; }
+.start h2 { font-family: var(--serif); font-size: 21px; font-weight: 600; }
+.start-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.start-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.start-steps li .tick { margin-top: 2px; }
+.start-steps li.done .tick { background: var(--agree); border-color: var(--agree); }
+.start-steps li.done b { color: var(--ink-3); text-decoration: line-through; }
+.start-steps p { margin: 2px 0 4px; max-width: 64ch; }
+
+/* Codes for letters, and the letters themselves (printed straight from the browser). */
+.invites-new .letters-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.letters-print { display: none; }
+@media print {
+  body > *:not(.letters-print) { display: none !important; }
+  .letters-print { display: block; color: #111; background: #fff; }
+  @page { size: A4; margin: 0; }
+}
+.print-letter { width: 210mm; min-height: 296mm; padding: 18mm 20mm 16mm 25mm; box-sizing: border-box; break-after: page; page-break-after: always; font-family: var(--serif); font-size: 11.5pt; line-height: 1.45; color: #111; position: relative; }
+.print-letter:last-child { break-after: auto; page-break-after: auto; }
+.print-letter-from { font-family: var(--sans); font-size: 10pt; font-weight: 600; margin: 0; }
+/* DIN 5008 address window: 45 mm from the top, 85 × 45 mm — for the label or the mail merge. */
+.print-letter-window { width: 85mm; height: 40mm; margin: 17mm 0 10mm; border: 0.3mm dashed #bbb; color: #bbb; font-family: var(--sans); font-size: 8pt; padding: 3mm; box-sizing: border-box; }
+.print-letter h1 { font-family: var(--serif); font-size: 16pt; font-weight: 600; margin: 0 0 5mm; }
+.print-letter p { margin: 0 0 3mm; }
+.print-letter-measure { padding-left: 4mm; border-left: 0.8mm solid #999; font-style: italic; }
+.print-letter-code { display: grid; grid-template-columns: 34mm 1fr; gap: 6mm; align-items: center; margin: 6mm 0; padding: 5mm; border: 0.4mm solid #111; border-radius: 2mm; }
+.print-letter-qr svg { width: 34mm; height: 34mm; display: block; }
+.print-letter-url { font-family: var(--sans); font-weight: 600; }
+.print-letter-pin { font-family: var(--sans); font-size: 18pt; font-weight: 700; letter-spacing: 0.08em; margin: 1mm 0 0; }
+.cp-hint { max-width: 72ch; margin: 0 0 10px; }
+
+/* Settings: the town's public address, its photos, its links. */
+.public-address { margin-top: 20px; padding: 18px 20px; border-radius: 12px; background: var(--agree-soft); }
+.public-address h2 { font-size: 15px; font-weight: 600; font-family: var(--sans); margin: 0; }
+.public-address-url { margin-top: 4px; font-family: var(--serif); font-size: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.public-address .small { margin-top: 6px; max-width: 60ch; }
+.public-address-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.image-form .image-preview { display: block; width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 16px; }
+.image-form-portrait .image-preview { width: 88px; height: 88px; border-radius: 50%; }
+.image-form-portrait { margin-top: 12px; }
+.link-rows { display: grid; gap: 8px; margin-top: 10px; }
+.link-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+.link-row[hidden] { display: none; }
+.link-add { margin-top: 8px; justify-self: start; }
+@media (max-width: 560px) { .link-row { grid-template-columns: minmax(0, 1fr); } }
+.ws-public { margin-top: 6px; }

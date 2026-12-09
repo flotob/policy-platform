@@ -33,3 +33,6 @@
 .lb-gaps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
 .lb-gaps li { border: 1px dashed color-mix(in srgb, var(--warn) 55%, var(--line)); color: var(--warn); border-radius: 8px; padding: 8px 12px; display: grid; }
 .lb-gaps .muted { color: var(--ink-2); }
+
+/* T4: the emergency brake form. */
+.lb-brake { display: grid; gap: 8px; max-width: 560px; margin-top: 12px; }

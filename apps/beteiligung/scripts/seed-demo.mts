@@ -10,6 +10,8 @@
  *                       and queue the machine's work (skeleton + one decomposition each)
  *     --reset-analysis  forget everything the machine and the editors did on the demo
  *                       (nodes, moves, jobs, texts) — the uploads stay
+ *     --slug <s>        seed the same demo under another address in Musterstadt (a test copy next to the
+ *                       real demo, e.g. to try a changed model on fresh statements)
  *     --keep-texts      with --reset-analysis: keep the extracted texts and the cached
  *                       model outputs, so the rerun costs one skeleton call and the Jev judgments
  *   The reset also removes everything citizens did (votes, own points, uploads, invitation
@@ -50,9 +52,9 @@ const CAMPAIGN = {
     "Musterstadt verfehlt sein Klimaziel 2035 deutlich. Eine Solarpflicht für Neubauten liefert in einem Baujahr mehr Solarleistung als vier Jahre Förderung, senkt die Betriebskosten der Gebäude und ist mit Übergangsfristen und einer Härtefallklausel umsetzbar. Die Mehrkosten von 1,5 bis 2 Prozent der Bausumme sind angesichts von dreißig Jahren eigenem Strom zumutbar.",
   steps: {
     lage: "Musterstadt verfehlt sein Klimaziel 2035 deutlich. Jedes Jahr entstehen rund 900 Neubauten, deren Dächer ungenutzt bleiben. Die Netze haben Reserven, die Mehrkosten liegen bei 1,5 bis 2 Prozent der Bausumme.",
-    wirkung: "Eine Pflicht liefert in einem einzigen Baujahr mehr Solarleistung als vier Jahre Förderung. Die Gebäude werden günstiger im Betrieb, die Stadt kommt ihrem Ziel messbar näher.",
-    weg: "Die Pflicht ist umsetzbar: Das Handwerk kann planen, Härtefälle regelt die Satzung, Übergangsfristen geben Zeit. Freiwilligkeit und Ausschreibungen hatten zwanzig Jahre und haben nicht gereicht.",
-    eingriff: "Zwei Prozent Mehrkosten für dreißig Jahre eigenen Strom sind Bauherren zumutbar. Der Eingriff ins Eigentum ist begrenzt, bezifferbar und durch das Gemeinwohlziel gerechtfertigt.",
+    wirkung: "Eine Pflicht liefert in einem einzigen Baujahr mehr Solarleistung als vier Jahre Förderung, und die Gebäude werden günstiger im Betrieb. Die Pflicht ist umsetzbar: Das Handwerk kann planen, Härtefälle regelt die Satzung, Übergangsfristen geben Zeit.",
+    ziel: "Der Solarstrom der Neubauten bringt die Stadt ihrem Klimaziel 2035 messbar näher. Freiwilligkeit und Ausschreibungen hatten zwanzig Jahre und haben nicht gereicht.",
+    wert: "Zwei Prozent Mehrkosten für dreißig Jahre eigenen Strom sind Bauherren zumutbar. Der Eingriff ins Eigentum ist begrenzt, bezifferbar und durch das Gemeinwohlziel gerechtfertigt.",
   },
   params: {
     doors: { abstimmen: true, kurzaussage: true, stellungnahme: true },
@@ -75,6 +77,12 @@ const member = memberIdx > 0 ? process.argv[memberIdx + 1] : undefined;
 const withStatements = process.argv.includes("--statements");
 const resetAnalysis = process.argv.includes("--reset-analysis");
 const keepTexts = process.argv.includes("--keep-texts");
+const slugIdx = process.argv.indexOf("--slug");
+if (slugIdx > 0) {
+  const slug = process.argv[slugIdx + 1];
+  if (!slug || !/^[a-z0-9-]+$/.test(slug)) throw new Error("--slug needs an address like modelltest");
+  CAMPAIGN.slug = slug;
+}
 
 const db = new pg.Client({ connectionString: url });
 await db.connect();
@@ -85,7 +93,9 @@ try {
     [TENANT.slug, TENANT.name],
   );
   const tenantId = t.rows[0].id as string;
-  const existing = await db.query(`SELECT id, consultation_id FROM campaigns WHERE tenant_id = $1 AND slug = $2`, [tenantId, CAMPAIGN.slug]);
+  const existing = await db.query(`SELECT id, consultation_id, fictional FROM campaigns WHERE tenant_id = $1 AND slug = $2`, [tenantId, CAMPAIGN.slug]);
+  // Only the demo itself is ever reset: a real procedure at the same address is left alone.
+  if (existing.rows[0] && !existing.rows[0].fictional) throw new Error(`${TENANT.slug}/${CAMPAIGN.slug} exists and is not the fictional demo — refusing to touch it`);
   let campaignId: string;
   if (existing.rows[0]) {
     campaignId = existing.rows[0].id;
@@ -124,7 +134,11 @@ try {
     await db.query(`DELETE FROM campaign_reports WHERE campaign_id = $1`, [campaignId]);
     await db.query(`DELETE FROM campaign_results WHERE campaign_id = $1`, [campaignId]);
     await db.query(`DELETE FROM campaign_jobs WHERE campaign_id = $1`, [campaignId]);
-    const uploads = await db.query(`DELETE FROM campaign_files WHERE campaign_id = $1 AND participant_id IS NOT NULL RETURNING submission_id`, [campaignId]);
+    // Citizens' uploads (door 3): a participant and no staff member behind them (a town's private sender has both).
+    const uploads = await db.query(
+      `DELETE FROM campaign_files WHERE campaign_id = $1 AND participant_id IS NOT NULL AND uploaded_by IS NULL RETURNING submission_id`,
+      [campaignId],
+    );
     const fromDoors = await db.query(
       `SELECT id FROM submissions WHERE consultation_id = $1 AND (door = 'statement' OR id = ANY($2::uuid[]))`,
       [consultationId, uploads.rows.map((r) => r.submission_id).filter(Boolean)],
@@ -133,7 +147,11 @@ try {
     await db.query(`DELETE FROM extractions WHERE submission_id = ANY($1::uuid[])`, [ids]);
     await db.query(`DELETE FROM submissions WHERE id = ANY($1::uuid[])`, [ids]);
     await db.query(`UPDATE submissions SET participant_id = NULL WHERE consultation_id = $1`, [consultationId]);
-    await db.query(`DELETE FROM participants WHERE consultation_id = $1`, [consultationId]);
+    // A private sender whose files were uploaded together stays: the files still name it as their sender.
+    await db.query(
+      `DELETE FROM participants p WHERE p.consultation_id = $1 AND NOT EXISTS (SELECT 1 FROM campaign_files f WHERE f.participant_id = p.id)`,
+      [consultationId],
+    );
     await db.query(`UPDATE map_points SET merged_into = NULL WHERE consultation_id = $1`, [consultationId]);
     await db.query(`DELETE FROM map_points WHERE consultation_id = $1`, [consultationId]);
     await db.query(`DELETE FROM campaign_jobs WHERE campaign_id = $1`, [campaignId]);

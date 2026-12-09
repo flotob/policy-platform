@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { knownSenders } from "@/lib/absender";
 import { getCampaign, inviteCounts, listFiles } from "@/lib/campaigns";
+import { appUrl } from "@/lib/mail";
 import { STEPS } from "@/lib/params";
 import { openingCheck } from "@/lib/redaktion";
 import { requireStaff } from "@/lib/session";
 
-import { deleteFile, openCampaign, setState } from "../actions";
+import { deleteFile, openCampaign, saveDocument, setState } from "../actions";
+import { LetterForm } from "../brief-form";
 import { BasicsForm, InviteForm, JustificationForm, ProcessForm, UploadForm } from "../forms";
 
 const ROLE = { entwurf: "Entwurf", unterlage: "Unterlage", stellungnahme: "Stellungnahme" } as const;
@@ -24,12 +27,32 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const { fehler } = await searchParams;
   const campaign = await getCampaign(staff.tenant.id, id);
   if (!campaign) notFound();
-  const [files, open, invites] = await Promise.all([listFiles(campaign.id), openingCheck(campaign.consultationId), inviteCounts(campaign.id)]);
-  const editable = staff.role === "initiator";
+  const [files, open, invites, senders] = await Promise.all([
+    listFiles(campaign.id),
+    openingCheck(campaign.consultationId),
+    inviteCounts(campaign.id),
+    knownSenders(campaign.id),
+  ]);
+  // After closing, the procedure stays as it was evaluated: result, report and published pages refer to it.
+  const settled = ["auswertung", "bericht", "veroeffentlicht"].includes(campaign.state);
+  const editable = staff.role === "initiator" && !settled;
   const preparing = campaign.state === "entwurf" || campaign.state === "vorbereitung";
   const publicPath = `/${staff.tenant.slug}/${campaign.slug}`;
   const stepsDone = STEPS.filter((s) => campaign.steps[s.key]).length;
-  const statements = files.filter((f) => f.role === "stellungnahme").length;
+  const statementFiles = files.filter((f) => f.role === "stellungnahme");
+  const statements = statementFiles.length;
+  // Several files of one sender (a statement and its attachments) are one sender: "Datei 2 von 3".
+  const groupSize = new Map<string, number>();
+  for (const f of statementFiles) groupSize.set(f.senderGroup!, (groupSize.get(f.senderGroup!) ?? 0) + 1);
+  const senderCount = groupSize.size;
+  const seenInGroup = new Map<string, number>();
+  const placeInGroup = new Map(
+    statementFiles.map((f) => {
+      const i = (seenInGroup.get(f.senderGroup!) ?? 0) + 1;
+      seenInGroup.set(f.senderGroup!, i);
+      return [f.id, { i, n: groupSize.get(f.senderGroup!)! }];
+    }),
+  );
 
   const setup = [
     { done: true, text: "Maßnahme und Entscheidungsfrage stehen." },
@@ -38,13 +61,21 @@ export default async function CampaignPage({ params, searchParams }: { params: P
     { done: files.some((f) => f.role === "entwurf"), text: "Der Entwurf ist hochgeladen (optional)." },
     {
       done: statements > 0,
-      text: statements ? `${statements} vorhandene ${statements === 1 ? "Stellungnahme" : "Stellungnahmen"} (optional).` : "Vorhandene Stellungnahmen (optional).",
+      text: !statements
+        ? "Vorhandene Stellungnahmen (optional)."
+        : senderCount === statements
+          ? `${statements} vorhandene ${statements === 1 ? "Stellungnahme" : "Stellungnahmen"} (optional).`
+          : `Vorhandene Stellungnahmen von ${senderCount} ${senderCount === 1 ? "Absender" : "Absendern"}, ${statements} Dateien (optional).`,
     },
   ];
   const opening = [
     { done: open.hasSkeleton && open.skeletonOpen === 0, text: open.hasSkeleton ? `Die Redaktion hat über das Startgerüst entschieden${open.skeletonOpen ? ` (noch ${open.skeletonOpen} offen)` : ""}.` : "Die Maschine hat das Startgerüst noch nicht vorgeschlagen." },
     { done: open.rootReleased, text: "Die Entscheidungsfrage selbst steht als Aussage zur Abstimmung." },
     { done: open.stepsCovered === 4, text: `Jeder der vier Schritte hat mindestens eine freigegebene Aussage (${open.stepsCovered} von 4).` },
+    // Public in the town's name only with a confirmed address; listed only while it is missing.
+    ...(staff.user.emailVerified
+      ? []
+      : [{ done: false, text: `Ihre E-Mail-Adresse ist bestätigt. Den Link haben wir an ${staff.user.email} geschickt; oben auf der Seite können Sie eine neue Mail anfordern.` }]),
   ];
   const ready = opening.every((c) => c.done);
 
@@ -59,6 +90,9 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       </nav>
 
       <div className="cp-sections">
+        {settled && staff.role === "initiator" ? (
+          <p className="notice">Die Beteiligung ist geschlossen. Maßnahme, Begründung und Ablauf bleiben so, wie sie ausgewertet wurden.</p>
+        ) : null}
         <section id="massnahme" className="cp-section">
           <h2>Die Maßnahme</h2>
           {editable ? (
@@ -85,10 +119,34 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         <section id="ablauf" className="cp-section">
           <h2>Ablauf</h2>
           {editable ? <ProcessForm id={campaign.id} params={campaign.params} /> : null}
-          {editable && campaign.params.access === "einladung" ? (
+          {editable && ["entwurf", "vorbereitung", "offen"].includes(campaign.state) ? (
             <>
-              <h3 className="cp-h3">Einladungscodes</h3>
-              <InviteForm id={campaign.id} total={invites.total} used={invites.used} />
+              <h3 className="cp-h3">{campaign.params.access === "einladung" ? "Einladungscodes und Gegenprobe durch Los" : "Gegenprobe durch Los"}</h3>
+              {campaign.params.access === "einladung" ? null : (
+                <p className="small muted cp-hint">
+                  Die offene Beteiligung erreicht vor allem die Schnellen, die Betroffenen und die Organisierten. Als Gegenprobe lost die Stadt
+                  Einwohnerinnen und Einwohner aus, zum Beispiel 2.000 aus dem Melderegister, und schreibt ihnen einen Brief mit persönlichem Code.
+                  Ihre Stimmen zählen wie alle anderen und werden zusätzlich getrennt ausgewertet: Eine Brücke gilt erst, wenn sie auch bei ihnen trägt.
+                </p>
+              )}
+              <InviteForm
+                id={campaign.id}
+                total={invites.total}
+                used={invites.used}
+                drawn={invites.drawn}
+                drawnUsed={invites.drawnUsed}
+                households={invites.households}
+                householdUsers={invites.householdUsers}
+                householdMax={campaign.params.householdMax}
+                invitation={campaign.params.access === "einladung"}
+                info={{
+                  town: staff.tenant.name,
+                  question: campaign.question,
+                  measure: campaign.measure,
+                  end: campaign.params.end ? new Date(campaign.params.end).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : null,
+                  url: appUrl(`/${staff.tenant.slug}/${campaign.slug}`),
+                }}
+              />
             </>
           ) : null}
         </section>
@@ -97,7 +155,9 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           <h2>Unterlagen</h2>
           <p className="muted cp-lead">
             Der Entwurf, Gutachten und Stellungnahmen, die schon eingegangen sind. Stellungnahmen zerlegt die Maschine in einzelne Beiträge; jedes
-            Zitat führt später auf die Stelle im Original zurück.
+            Zitat führt später auf die Stelle im Original zurück. Entwurf und Gutachten liest die Maschine, wenn sie Ihre Begründung in
+            Aussagen zerlegt: Sie sucht dort die Stelle und die Quelle für jede Aussage der Stadt. Neue Aussagen macht sie daraus nicht. Auf
+            der Seite des Verfahrens stehen sie, wenn Sie das bei der Datei einschalten.
           </p>
           {files.length ? (
             <ul className="file-list">
@@ -106,9 +166,12 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                   <span className="tag">{ROLE[f.role]}</span>
                   <span className="file-name">{f.filename}</span>
                   <span className="muted small">
-                    {f.sender ? `${f.sender}, ` : ""}
+                    {f.sender ? `${f.sender}, ` : f.role === "stellungnahme" ? (f.door3 ? "über die Beteiligung, " : "Privatperson, ") : ""}
                     {kb(f.size)}
                     {f.role === "stellungnahme" && f.read ? `, ${f.moves} ${f.moves === 1 ? "Beitrag" : "Beiträge"}` : ""}
+                    {placeInGroup.get(f.id) && placeInGroup.get(f.id)!.n > 1
+                      ? `, Datei ${placeInGroup.get(f.id)!.i} von ${placeInGroup.get(f.id)!.n} desselben Absenders`
+                      : ""}
                   </span>
                   {editable && preparing && !f.read ? (
                     <form action={deleteFile.bind(null, campaign.id, f.id)}>
@@ -119,6 +182,34 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                   ) : (
                     <span />
                   )}
+                  {f.role !== "stellungnahme" && staff.role === "initiator" ? (
+                    <details className="doc-pub">
+                      <summary>{f.public ? `Öffentlich als „${f.title ?? f.filename}“` : "Nicht öffentlich"} · ändern</summary>
+                      <form action={saveDocument.bind(null, campaign.id, f.id)} className="doc-pub-form">
+                        <label className="check">
+                          <input type="checkbox" name="oeffentlich" defaultChecked={f.public} /> Auf der Seite des Verfahrens zeigen
+                        </label>
+                        <div className="field">
+                          <label htmlFor={`titel-${f.id}`}>Titel</label>
+                          <input id={`titel-${f.id}`} name="titel" className="input" maxLength={120} defaultValue={f.title ?? ""} placeholder={f.filename} />
+                        </div>
+                        <div className="field">
+                          <label htmlFor={`beschreibung-${f.id}`}>Ein Satz zum Inhalt</label>
+                          <input
+                            id={`beschreibung-${f.id}`}
+                            name="beschreibung"
+                            className="input"
+                            maxLength={300}
+                            defaultValue={f.description ?? ""}
+                            placeholder="Was steht darin, und für wen ist es wichtig?"
+                          />
+                        </div>
+                        <button type="submit" className="btn btn-quiet btn-small">
+                          Speichern
+                        </button>
+                      </form>
+                    </details>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -128,11 +219,24 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           {files.some((f) => f.read) ? (
             <p className="small muted">Gelesene Stellungnahmen bleiben: Ihre Beiträge sind schon in der Redaktion.</p>
           ) : null}
-          {editable && preparing ? <UploadForm id={campaign.id} /> : null}
+          {editable && preparing ? <UploadForm id={campaign.id} senders={senders} /> : null}
+          {staff.role !== "betrachter" && (preparing || campaign.state === "offen") ? (
+            <div className="letter">
+              <h3>Brief, Anruf oder Bürgerbüro eintragen</h3>
+              <p className="small muted">
+                Wer nicht online mitmacht, zählt genauso. Tippen Sie den Beitrag ab oder hängen Sie einen Scan an; die Maschine zerlegt ihn wie jede
+                Stellungnahme, und die Redaktion entscheidet wie immer.
+              </p>
+              <LetterForm id={campaign.id} senders={senders} />
+            </div>
+          ) : null}
         </section>
 
         <section id="freischalten" className="cp-section">
           <h2>Vorbereiten und freischalten</h2>
+          {fehler === "bestaetigen" ? (
+            <p className="notice">Freischalten können Sie, sobald Ihre E-Mail-Adresse bestätigt ist. Den Link finden Sie in Ihrer Mail.</p>
+          ) : null}
           {campaign.state === "entwurf" ? (
             <>
               <ul className="checklist">

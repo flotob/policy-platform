@@ -44,21 +44,28 @@
 .done-list li { padding: 14px 0; border-bottom: 1px solid var(--line); }
 .done-text { font-family: var(--serif); font-size: 17px; line-height: 1.4; }
 .done-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-top: 6px; }
+/* After a round: the four steps as topics to go on with. */
+.deck-thema { margin: -12px 0 18px; color: var(--ink-2); }
+.round-end .pub-lead { max-width: 56ch; }
+.round-end h2 + .small { margin: -4px 0 12px; max-width: 56ch; }
+.round-topics { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); max-width: 640px; }
+.round-topics li { border-bottom: 1px solid var(--line); }
+.round-topics a { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 4px; text-decoration: none; color: var(--ink); }
+.round-topics a:hover { background: var(--panel); }
+.round-topics a[aria-current] .rt-name::after { content: " (bisher)"; font-weight: 400; color: var(--ink-3); font-size: 14px; }
+.rt-name { font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.rt-n { font-size: 13px; color: var(--ink-2); align-self: center; white-space: nowrap; }
+.rt-hint { grid-column: 1 / -1; font-size: 14px; color: var(--ink-2); }
 .mine { font-size: 13px; font-weight: 600; }
 .mine-a { color: var(--agree); }
 .mine-d { color: var(--disagree); }
 .mine-p { color: var(--ink-3); }
-.tally { display: inline-flex; align-items: center; gap: 10px; }
-.tally-bar { display: inline-flex; width: 120px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
-.tally-bar i { display: block; height: 100%; }
-.tally-bar .a { background: var(--agree); }
-.tally-bar .p { background: var(--pass); }
-.tally-bar .d { background: var(--disagree); }
 
 /* ——— Doors 2 and 3 —————————————————————————————————————————————————————— */
 .door { max-width: 720px; padding-block: 24px 56px; }
 .door h1 { font-size: clamp(28px, 3.6vw, 38px); font-weight: 600; line-height: 1.15; margin: 6px 0 10px; }
 .door-kicker { font-size: 14px; color: var(--ink-2); }
+.door-alt { margin-top: 10px; }
 .door-form { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 20px 16px; }
 .door-form .pub-cta { width: auto; }
 .door-text { font-family: var(--serif); font-size: 19px; line-height: 1.5; min-height: 120px; }
@@ -75,6 +82,10 @@
 
 /* ——— The tracking slip ——————————————————————————————————————————————————— */
 .slip-head { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+/* Several files in one upload: one slip each, linked to each other. */
+.slip-batch { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
+.slip-batch ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.slip-batch [aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
 .fate { margin-top: 24px; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 10px; justify-items: start; }
 .fate h2 { font-size: 24px; font-weight: 600; line-height: 1.2; }
 .fate > p { max-width: 62ch; }
@@ -94,6 +105,9 @@
 .slip-move { margin-top: 28px; }
 .slip-move .fate { margin-top: 10px; }
 .slip-keep { margin-top: 28px; }
+.slip-keep .small { max-width: 60ch; }
+.slip-keep-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.slip-others { margin-top: 40px; }
 
 @media (max-width: 640px) {
   .card { padding: 22px 18px 20px; }
@@ -106,3 +120,17 @@
   .fate-diff td.ki::before { content: "Maschine: "; font-weight: 600; color: var(--ga); }
   .fate-diff td.rd::before { content: "Redaktion: "; font-weight: 600; color: var(--warn); }
 }
+
+/* Station 5 of the tracking slip: what the council made of the point. */
+/* The author's two objections on the slip (B9 and R2): side by side, wrapping on phones. */
+.fate-objections { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.fate-council { margin-top: 14px; padding: 10px 14px; border-radius: 8px; border-left: 4px solid var(--ink-3); background: var(--panel); }
+.fate-council.yes { border-left-color: var(--agree); }
+.fate-council.no { border-left-color: var(--disagree); }
+.fate-council p { margin: 0 0 4px; line-height: 1.5; }
+.fate-council-k { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.fate-council-h { font-weight: 600; }
+
+/* T1: the voluntary details after a round. */
+.angaben { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.angaben p { flex-basis: 100%; margin: 0 0 4px; }

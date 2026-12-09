@@ -3,6 +3,9 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
+import { FilePicker } from "@/components/FilePicker";
+import { READABLE_ACCEPT } from "@/lib/files";
+
 import { startWithCode, submitShort, uploadStatement, type DoorState } from "./actions";
 
 const MAX = 400;
@@ -16,15 +19,33 @@ function Submit({ children, pending }: { children: string; pending: string }) {
   );
 }
 
-/** Access "einladung": the code from the letter opens the participation. */
-export function CodeForm({ gemeinde, verfahren }: { gemeinde: string; verfahren: string }) {
+/** The code from a letter: opens the participation (access "einladung") or marks it as invited by lot. */
+export function CodeForm({
+  gemeinde,
+  verfahren,
+  code = "",
+  drawn = false,
+  neu,
+}: {
+  gemeinde: string;
+  verfahren: string;
+  code?: string;
+  drawn?: boolean;
+  /** Issued by the page: the same form sent twice counts as one person. */
+  neu?: string;
+}) {
   const [state, action] = useActionState<DoorState, FormData>(startWithCode.bind(null, gemeinde, verfahren), {});
   return (
     <form action={action} className="door-form">
+      {neu ? <input type="hidden" name="neu" value={neu} /> : null}
       <div className="field">
-        <label htmlFor="code">Dein Einladungscode</label>
-        <input id="code" name="code" className="input code-input" defaultValue={state.values?.code ?? ""} autoComplete="off" placeholder="ABCD-2345" required />
-        <span className="hint">Er steht in dem Brief, mit dem die Stadt dich eingeladen hat.</span>
+        <label htmlFor="code">{drawn ? "Ihr Code aus dem Brief" : "Ihr Einladungscode"}</label>
+        <input id="code" name="code" className="input code-input" defaultValue={state.values?.code ?? code} autoComplete="off" placeholder="ABCD-2345" required />
+        <span className="hint">
+          {drawn
+            ? "Sie gehören zu den Menschen, die per Los eingeladen wurden. Ihre Stimmen zählen wie alle anderen und zusätzlich für die Gegenprobe."
+            : "Er steht in dem Brief, mit dem die Stadt Sie eingeladen hat."}
+        </span>
       </div>
       {state.error ? <p className="error">{state.error}</p> : null}
       <Submit pending="Wird geprüft …">Mit Code starten</Submit>
@@ -40,7 +61,7 @@ export function ShortForm({ gemeinde, verfahren, needsCode }: { gemeinde: string
     <form action={action} className="door-form">
       <div className="field">
         <label htmlFor="text" className="visually-hidden">
-          Dein Punkt
+          Ihr Punkt
         </label>
         <textarea
           id="text"
@@ -59,7 +80,7 @@ export function ShortForm({ gemeinde, verfahren, needsCode }: { gemeinde: string
       </div>
       {needsCode ? (
         <div className="field">
-          <label htmlFor="code2">Dein Einladungscode</label>
+          <label htmlFor="code2">Ihr Einladungscode</label>
           <input id="code2" name="code" className="input code-input" autoComplete="off" required />
         </div>
       ) : null}
@@ -69,18 +90,18 @@ export function ShortForm({ gemeinde, verfahren, needsCode }: { gemeinde: string
   );
 }
 
-/** Door 3: a full statement, as a private person or for an organisation. */
-export function UploadForm({ gemeinde, verfahren, needsCode }: { gemeinde: string; verfahren: string; needsCode: boolean }) {
+/** Door 3: a full statement (with its attachments, if any), as a private person or for an organisation. */
+export function UploadForm({ gemeinde, verfahren, needsCode, filesPerDay }: { gemeinde: string; verfahren: string; needsCode: boolean; filesPerDay: number }) {
   const [state, action] = useActionState<DoorState, FormData>(uploadStatement.bind(null, gemeinde, verfahren), {});
   const [als, setAls] = useState(state.values?.als ?? "privat");
   return (
     <form action={action} className="door-form">
       <fieldset className="plain">
-        <legend>Du schreibst</legend>
+        <legend>Sie schreiben</legend>
         <label className="check">
           <input type="radio" name="als" value="privat" checked={als === "privat"} onChange={() => setAls("privat")} />
           <span>
-            als Privatperson <span className="muted small">— dein Name erscheint nirgends</span>
+            als Privatperson <span className="muted small">— Ihr Name erscheint nirgends</span>
           </span>
         </label>
         <label className="check">
@@ -93,7 +114,7 @@ export function UploadForm({ gemeinde, verfahren, needsCode }: { gemeinde: strin
           <div className="field">
             <label htmlFor="org">Name</label>
             <input id="org" name="org" className="input" defaultValue={state.values?.org ?? ""} placeholder="Sportverein Musterstadt e. V." required />
-            <span className="hint">Erscheint bei jedem Zitat aus deiner Stellungnahme.</span>
+            <span className="hint">Erscheint bei jedem Zitat aus Ihrer Stellungnahme.</span>
           </div>
           <div className="field">
             <label htmlFor="orgType">Art</label>
@@ -106,19 +127,23 @@ export function UploadForm({ gemeinde, verfahren, needsCode }: { gemeinde: strin
           </div>
         </div>
       ) : null}
-      <div className="field">
-        <label htmlFor="file">Datei</label>
-        <input id="file" name="file" type="file" className="input" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain" required />
-        <span className="hint">PDF, Word oder Text, bis 20 MB. Eingescannte Seiten kann die Maschine noch nicht lesen.</span>
-      </div>
+      <FilePicker
+        id="file"
+        name="file"
+        label="Datei oder Dateien"
+        accept={READABLE_ACCEPT}
+        required
+        together="Sie zählen zusammen als Ihre Stellungnahme."
+        hint={`Ihre Stellungnahme und ihre Anlagen gern auf einmal, bis zu ${filesPerDay} Dateien am Tag, je bis 20 MB. PDF, Word, Text oder ein Foto des Briefs; auch eingescannte Seiten liest die Maschine.`}
+      />
       {needsCode ? (
         <div className="field">
-          <label htmlFor="code3">Dein Einladungscode</label>
+          <label htmlFor="code3">Ihr Einladungscode</label>
           <input id="code3" name="code" className="input code-input" autoComplete="off" required />
         </div>
       ) : null}
       {state.error ? <p className="error">{state.error}</p> : null}
-      <Submit pending="Wird hochgeladen …">Stellungnahme einreichen</Submit>
+      <Submit pending="Wird hochgeladen und gelesen …">Stellungnahme einreichen</Submit>
     </form>
   );
 }

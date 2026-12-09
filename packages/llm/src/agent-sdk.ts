@@ -35,12 +35,42 @@ export class AgentSdkProvider implements LlmProvider {
 
     let output: T | undefined;
     let resultText: string | undefined;
+    // With attachments the prompt is one user message with content blocks (a PDF as document, images as image).
+    const prompt = req.attachments?.length
+      ? (async function* () {
+          yield {
+            type: "user",
+            parent_tool_use_id: null,
+            session_id: "",
+            message: {
+              role: "user",
+              content: [
+                ...req.attachments!.map((a) =>
+                  a.mediaType === "application/pdf"
+                    ? { type: "document", source: { type: "base64", media_type: a.mediaType, data: a.data } }
+                    : { type: "image", source: { type: "base64", media_type: a.mediaType, data: a.data } },
+                ),
+                { type: "text", text: req.prompt },
+              ],
+            },
+          };
+        })()
+      : req.prompt;
     for await (const message of query({
-      prompt: req.prompt,
+      prompt: prompt as never,
       options: {
         model,
         systemPrompt: req.system,
+        // Isolated: no built-in tools at all (`allowedTools: []` only means "none auto-approved" — the tools
+        // would still be offered to the model, which reads citizens' uploads), no settings files, CLAUDE.md
+        // or MCP servers from the machine it runs on. The model only reads and answers in the schema.
+        tools: [],
         allowedTools: [],
+        settingSources: [],
+        mcpServers: {},
+        strictMcpConfig: true,
+        // No transcript on disk: every call (scans as base64 included) was kept under ~/.claude (security review 2026-12-09).
+        persistSession: false,
         maxTurns: 3, // schema-validation retries need extra turns
         outputFormat: { type: "json_schema", schema: req.schema },
       } as never,

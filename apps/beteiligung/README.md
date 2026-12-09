@@ -32,21 +32,44 @@ tsx scripts/auth-sql.mts                    # SQL Better Auth needs (copied into
 
 The language model runs through the Agent SDK on the local Claude login (dev only;
 production sets `ANTHROPIC_API_KEY` or a `CLAUDE_CODE_OAUTH_TOKEN`). `KERN_WORKER=0`
-starts the server without the worker. `SIGNUP_OPEN=1` allows new municipalities to sign up
-(set locally; off on the server). `MAX_LLM_JOBS_PER_DAY` caps the machine's jobs per day.
+starts the server without the worker. Sign-up of new municipalities (`src/lib/signup.ts`):
+`SIGNUP_OPEN=1` = anyone (local only); `SIGNUP_CODE` = anyone with the shared registration code
+(12 characters from a 32-letter alphabet = 60 bits; case, spaces and dashes ignored; 10 wrong codes
+per connection and 200 in total per hour, then a pause; a new code retires the old one at once;
+the current one is in `platform/.deploy-secrets.local`); neither = closed. Better Auth's own
+sign-up endpoint is always off — accounts come only from our actions. `MAX_LLM_JOBS_PER_DAY` caps the machine's jobs per day. `KERN_WORKERS` (default 2) jobs run side by side: one per
+procedure at a time, and towns take turns (a town with a job running waits behind towns without; among those,
+the town served longest ago goes first).
 `DEMO_LOGIN=1` puts a read-only demo login ("Beispiel ansehen") for Musterstadt on the login
 page (role betrachter; public credentials, created at startup; `DEMO_LOGIN_EMAIL/PASSWORD/TENANT`
 override). Better Auth's account-changing endpoints are off, so no visitor can lock the others out.
 
-## Deployment (https://beteiligung.saskana.org)
+Team accounts (since 2026-11-19, `src/lib/team.ts`, migration 0019 `staff_invites`): a town's
+first person registers with the code (above) or is invited by a platform admin. Initiators invite colleagues on
+`/verwaltung/team` (roles, resend, withdraw, remove; at least one initiator stays); platform admins
+(`PLATFORM_ADMINS`, comma-separated emails) create municipalities on `/verwaltung/kommunen` and
+invite their first person. The link carries a token (only its SHA-256 is stored, 7 days); it proves
+the address, so the account is created verified. Password reset by email (`/passwort-vergessen`,
+Better Auth `requestPasswordReset`, link 1 hour, other sessions end). Email goes through Resend's
+HTTP API (`src/lib/mail.ts`): `RESEND_API_KEY`, `MAIL_FROM` (default `streit.bar <info@mail.streit.bar>`; Resend sends from the verified subdomain mail.streit.bar),
+`MAIL_REPLY_TO`. Without a key the mail is printed to the server log (dev) or the inviting person
+gets the link to pass on by hand (server); `.test` addresses never get mail.
+
+## Deployment (https://streit.bar)
+
+Since 2026-11-19 the app answers at https://streit.bar. `www.streit.bar` and the old
+`beteiligung.saskana.org` (links already handed out) reach the same app and are sent on to the
+same path on streit.bar by `src/middleware.ts`. DNS at Gandi (A records → 5.78.195.10).
+Coolify's own ports are closed to the internet; reach its API through
+`ssh -N -L 18000:localhost:8000 root@5.78.195.10`.
 
 Coolify app `beteiligung` on the Hetzner box, `Dockerfile.beteiligung` (full workspace image —
 the Agent SDK's Claude binary and the PDF readers survive; build-only placeholders for the
 database URL), branch `app/beteiligung`, port 3000. Database `beteiligung` in the shared
 Postgres container (restored from a `policy_probe` dump; `policy` and `auswertung` untouched).
 Env: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TYPESAFE_API_KEY`,
-`JEV_CONCURRENCY`, `MAX_LLM_JOBS_PER_DAY`, `CLAUDE_CODE_OAUTH_TOKEN` (set by Florian in
-Coolify). Staff logins on the server are in `platform/.deploy-secrets.local`. Data update:
+`JEV_CONCURRENCY`, `MAX_LLM_JOBS_PER_DAY`, `CLAUDE_CODE_OAUTH_TOKEN`, `RESEND_API_KEY`, `SIGNUP_CODE`
+(set by Florian in Coolify), `MAIL_FROM`, `MAIL_REPLY_TO`, `PLATFORM_ADMINS`. Staff logins on the server are in `platform/.deploy-secrets.local`. Data update:
 `docker exec platform-postgres-1 pg_dump -Fc -U policy policy_probe` → scp → `docker cp` into
 the Postgres container → `dropdb/createdb beteiligung` → `pg_restore --no-owner`.
 
@@ -55,7 +78,15 @@ the Postgres container → `dropdb/createdb beteiligung` → `pg_restore --no-ow
 | Route | Who | What |
 |---|---|---|
 | `/` | everyone | Landing page with the opinion-space demo (Stephan's fictional numbers) |
-| `/registrieren`, `/anmelden` | municipal staff | Account + municipality (Better Auth, email + password) |
+| `/registrieren`, `/anmelden` | municipal staff | Account + municipality (email + password; sign-up with the registration code) |
+| `/einladung/[token]` | invited staff | Accept an invitation: name + password (new account) or join with the existing one |
+| `/passwort-vergessen`, `/passwort-neu` | staff | Password reset by email |
+| `/verwaltung/team` | staff (changes: initiator) | Members and roles, open invitations, invite a colleague |
+| `/verwaltung/kommunen` | platform admins | All municipalities; a new one + the invitation for its first person |
+| `/verwaltung/einstellungen` | staff (changes: initiator) | The town's contact, website, links to its own imprint and privacy notice, logo (migration 0020; shown on every public page of the town) |
+| (on the voting card and the results page) | citizens | "Hier stimmt etwas nicht": report a statement or a quote with a reason (migration 0021 `content_reports`, 10 per connection and hour). The editors see "Meldungen" at the top of the Redaktion tab: hide (reason required, logged; a quote keeps its vote, a statement leaves the vote; in stored results the statement keeps its number, its text is replaced) or let it stand |
+| `/verwaltung/[id]#unterlagen` "Brief, Anruf oder Bürgerbüro eintragen" | editors | The paper route: a letter, a call or a visit typed in, or a scan (PDF/photo) attached; before opening and while open. It becomes a statement like any upload (sender private or an organisation); scans are read by the language model (`packages/pipeline/src/kern/ocr.ts`, the PDF or image as an attachment), letterhead and signature left out |
+| `/impressum`, `/datenschutz` | everyone | streit.bar's own imprint (Legal Tech Center LTC UG) and privacy notice; linked on every page |
 | `/verwaltung` | staff | The municipality's campaigns |
 | `/verwaltung/neu` | initiator | New campaign: title, decision question, measure |
 | `/verwaltung/[id]` | staff | Measure, justification in four steps, process (doors, period, editorial mode, access), uploads, preparation, opening |
@@ -80,7 +111,7 @@ the Postgres container → `dropdb/createdb beteiligung` → `pg_restore --no-ow
 - Step model of the artifact: Lage · Wirkung · Weg · Eingriff (≈ proportionality test); the question→step mapping is a parameter (`QUESTIONS` in `src/lib/params.ts`).
 - Citizens without login (pseudonymous cookie, rate limits, optional invite code).
 - Demo: Stephan's fictional Musterstadt Solarpflicht, marked fictional everywhere (`campaigns.fictional`).
-- Domain later: municipal.saskana.org.
+- Domain: streit.bar (decided 2026-11-19; name and brand of the product).
 
 ## Data
 

@@ -3,6 +3,7 @@
 export const TYP = {
   T: { label: "Tatsache", text: "Daten, Studien oder Erfahrung können es klären." },
   W: { label: "Wertung", text: "Eine Frage, was richtig, gerecht oder zumutbar ist. Das entscheidet der Rat." },
+  G: { label: "Gemischt", text: "Tatsache und Wertung in einem Satz, nicht zu trennen. Ein Gutachten klärt den Tatsachenteil, der Rat entscheidet die Wertung." },
   verfahren: { label: "Ausgestaltung", text: "Ein Vorschlag, wie die Maßnahme gestaltet wird: Frist, Ausnahme, Förderung." },
 } as const;
 
@@ -28,8 +29,9 @@ export const FLAG = {
   several_claims: "Enthält vielleicht mehr als eine Behauptung.",
   not_neutral: "Ist vielleicht nicht neutral formuliert.",
   reason_clause: "Hängt vielleicht eine Begründung an; über die stimmt man getrennt ab.",
-  frage_passt_nicht: "Die Prüffrage passte nicht zum Schritt und wurde angepasst.",
-  etikett_pruefen: "Tatsache oder Wertung passt nicht zur Prüffrage.",
+  frage_passt_nicht: "Der Einwand passte nicht zum Schritt und wurde angepasst.",
+  etikett_pruefen: "Tatsache oder Wertung passt nicht zum Einwand.",
+  anweisung: "Die Stellungnahme spricht vielleicht die Maschine an statt der Stadt (eine Anweisung, wie sortiert werden soll). Bitte selbst lesen.",
 } as const;
 
 export const REJECT = {

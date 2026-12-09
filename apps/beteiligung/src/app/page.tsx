@@ -1,50 +1,18 @@
 import Link from "next/link";
 
-import { OpinionSpace, type DemoStatement } from "@/components/OpinionSpace";
+import { BeispielFlow, HeroAnswers, HeroStage } from "@/components/Beispiel";
 import { SiteHeader } from "@/components/SiteHeader";
+import { landingExample } from "@/lib/beispiel";
 
 import "./landing.css";
 
-/** Stephan's fictional Musterstadt example (camp values from his results page). */
-const DEMO: DemoStatement[] = [
-  {
-    id: 14,
-    text: "Mehrkosten von 1,5 bis 2 Prozent der Bausumme sind Bauherren zumutbar.",
-    a: 72,
-    b: 18,
-    kind: "streit",
-    reading: "Eine Wertfrage, und an ihr hängt der ganze Streit. Kein Gutachten kann sie beantworten. Sie gehört in den Rat, ausdrücklich als Wertentscheidung.",
-  },
-  {
-    id: 4,
-    text: "Der Fachkräftemangel gefährdet die Umsetzung.",
-    a: 81,
-    b: 77,
-    kind: "bruecke",
-    reading: "Beide Lager teilen die Sorge, und aus demselben Grund. Darauf lässt sich ein Beschluss bauen, der in beiden Lagern trägt.",
-  },
-  {
-    id: 17,
-    text: "Übergangsfristen sind sinnvoll.",
-    a: 84,
-    b: 79,
-    kind: "warnung",
-    reading: "Die höchste Zustimmung des Verfahrens, und sie trägt nicht. Die einen wollen Fristen, damit die Pflicht sicher kommt, die anderen, damit sie sich erledigt.",
-  },
-  {
-    id: 9,
-    text: "Die Mehrkosten liegen bei etwa 1,5 bis 2 Prozent der Bausumme.",
-    a: 69,
-    b: 63,
-    kind: "klaerbar",
-    reading: "Eine Tatsachenfrage. Ein Kurzgutachten von vier bis sechs Wochen nimmt den letzten Zahlenstreit aus der Debatte.",
-  },
-];
+/** The example in the opening picture is read from the published Musterstadt result on every visit (kept in memory per report). */
+export const dynamic = "force-dynamic";
 
 const STEPS = [
   {
     title: "Maßnahme einstellen",
-    text: "Sie beschreiben, was die Stadt vorhat, und begründen es: wie die Lage ist, was die Maßnahme bewirkt, warum der Weg der richtige ist und warum sich der Eingriff lohnt. Vorhandene Stellungnahmen laden Sie dazu.",
+    text: "Sie beschreiben, was die Stadt vorhat, und begründen es: wie die Lage ist, was die Maßnahme bewirkt, wie sie dem Ziel dient und warum sich der Eingriff lohnt. Vorhandene Stellungnahmen laden Sie dazu.",
   },
   {
     title: "Punkte vorbereiten",
@@ -65,38 +33,58 @@ const RESULTS = [
   { cls: "warn", title: "Mit einem Gutachten klärbar", text: "Streit über Tatsachen, Zahlen und Wirkungen. Hier hilft keine Abstimmung, sondern ein Kurzgutachten vor dem Beschluss." },
   { cls: "disagree", title: "Hier liegt der Streit", text: "Wertfragen, an denen sich die Lager scheiden. Keine Studie entscheidet sie. Das ist die Aufgabe des Rats." },
   { cls: "warn", title: "Vorsicht, Scheinkonsens", text: "Hohe Zustimmung aus unvereinbaren Gründen. Sie zerbricht bei der ersten Detailfrage, und die Landkarte zeigt das vorher." },
-  { cls: "pass", title: "Was niemand gefragt hat", text: "Prüffragen, die in der ganzen Beteiligung offen blieben. Vor einem Beschluss gezielt nachfragen." },
+  { cls: "pass", title: "Was niemand gefragt hat", text: "Einwände, die in der ganzen Beteiligung niemand erhoben oder beantwortet hat. Vor einem Beschluss gezielt nachfragen." },
 ];
 
-export default function Home() {
+const NUMBER = ["", "ein", "zwei", "drei", "vier", "fünf"];
+const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}` : (xs[0] ?? ""));
+
+export default async function Home() {
+  const example = await landingExample();
+  const total = example ? example.camps.reduce((s, c) => s + c.n, 0) : 0;
   return (
     <>
       <SiteHeader />
       <main>
-        <section className="hero wrap">
-          <div className="hero-text">
-            <h1>Worüber streitet Ihre Stadt wirklich?</h1>
+        <section className={example ? "hero hero-full" : "hero"} aria-labelledby="hero-h">
+          <HeroStage example={example}>
+            <h1 id="hero-h">Worüber streitet Ihre Stadt wirklich?</h1>
             <p className="hero-lead">
-              Sie stellen eine Maßnahme zur Diskussion, etwa eine Solarpflicht für Neubauten. Bürgerinnen und Bürger stimmen ab, ergänzen
-              eigene Punkte oder reichen Stellungnahmen ein. Die Landkarte des Streits zeigt dem Rat, worüber man sich längst einig ist, was
-              ein Gutachten klären kann und was er selbst entscheiden muss.
+              Sie stellen eine Maßnahme zur Diskussion, etwa eine Solarpflicht für Neubauten. Die Bürgerinnen und Bürger stimmen ab und
+              ergänzen, was fehlt. Am Ende weiß der Rat, woran er ist.
             </p>
             <div className="hero-cta">
-              <Link href="/registrieren" className="btn">
-                Verfahren anlegen
-              </Link>
-              <Link href="/musterstadt/solarpflicht" className="btn btn-quiet">
-                Beispiel ansehen
+              <Link href="/musterstadt" className="btn">
+                Musterstadt erkunden
               </Link>
             </div>
-          </div>
-          <div className="hero-map">
-            <OpinionSpace statements={DEMO} />
-            <p className="small muted hero-note">Beispiel mit erfundenen Zahlen: eine Solarpflicht für Neubauten in Musterstadt.</p>
+          </HeroStage>
+          <div className="hero-base">
+            <div className="wrap">
+              <h2 className="hero-answers-h">Was der Rat am Ende bekommt</h2>
+              <HeroAnswers linked={!!example} />
+            </div>
           </div>
         </section>
 
-        <section className="band" id="ablauf" aria-labelledby="ablauf-h">
+        {example ? (
+          <section className="bx" id="beispiel" aria-labelledby="beispiel-h">
+            <div className="wrap">
+              <div className="bx-top">
+                <h2 id="beispiel-h">So sieht das aus: {example.title} in Musterstadt</h2>
+                <p className="bx-intro">
+                  {total.toLocaleString("de-DE")} Menschen haben abgestimmt. Aus ihren Stimmen ergeben sich{" "}
+                  {NUMBER[example.camps.length] ?? example.camps.length} Lager: {listed(example.camps.map((c) => `„${c.name}“`))}. Wählen Sie
+                  eine Aussage: Sie sehen, wie jedes Lager abgestimmt hat, und was daraus für den Rat folgt.
+                </p>
+              </div>
+              <BeispielFlow example={example} />
+              <p className="bx-foot">Beispiel mit erfundenen Zahlen. Die Aussagen und alle Stimmen stammen aus dem veröffentlichten Ergebnis von Musterstadt.</p>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="lp-sec" id="ablauf" aria-labelledby="ablauf-h">
           <div className="wrap">
             <h2 id="ablauf-h">So läuft ein Verfahren</h2>
             <ol className="steps">
@@ -110,7 +98,8 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="wrap results" aria-labelledby="ergebnis-h">
+        <section className="band" aria-labelledby="ergebnis-h">
+          <div className="wrap results">
           <div className="results-head">
             <h2 id="ergebnis-h">Was der Rat bekommt</h2>
             <p className="muted">
@@ -121,7 +110,7 @@ export default function Home() {
           <ul className="result-list">
             {RESULTS.map((r) => (
               <li key={r.title}>
-                <span className={`mark ${r.cls}`} aria-hidden />
+                <span className={`lp-mark ${r.cls}`} aria-hidden />
                 <div>
                   <h3>{r.title}</h3>
                   <p>{r.text}</p>
@@ -129,9 +118,10 @@ export default function Home() {
               </li>
             ))}
           </ul>
+          </div>
         </section>
 
-        <section className="band" aria-labelledby="vertrauen-h">
+        <section className="lp-sec" aria-labelledby="vertrauen-h">
           <div className="wrap trust">
             <h2 id="vertrauen-h">Warum man dem Ergebnis trauen kann</h2>
             <dl>
@@ -155,13 +145,13 @@ export default function Home() {
           <h2>Ein Verfahren, eine Frage</h2>
           <p className="muted">Legen Sie ein Konto für Ihre Kommune an und stellen Sie Ihre erste Maßnahme zur Diskussion. Öffentlich wird es erst, wenn Sie es freischalten.</p>
           <Link href="/registrieren" className="btn">
-            Verfahren anlegen
+            Konto anlegen
           </Link>
         </section>
       </main>
       <footer className="site-foot">
         <div className="wrap">
-          <p className="small muted">Landkarte des Streits ist ein Prototyp. Das Beispiel Musterstadt ist erfunden.</p>
+          <p className="small muted">streit.bar ist ein Prototyp. Das Beispiel Musterstadt ist erfunden.</p>
         </div>
       </footer>
     </>

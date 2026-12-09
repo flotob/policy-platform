@@ -4,8 +4,11 @@ import { notFound } from "next/navigation";
 import { ReportText } from "@/components/ergebnis/ReportText";
 import { PublicFrame } from "@/components/PublicFrame";
 import { publishedBundle } from "@/lib/bericht";
+import { publicDecision } from "@/lib/beschluss";
+import { decisionHead, outcomeOf } from "@/lib/beschluss-words";
 import { getPublicCampaign } from "@/lib/campaigns";
 import { periodOf } from "@/lib/ergebnis-seite";
+import { hiddenOf, hiddenWords, maskHidden } from "@/lib/meldungen";
 
 import "../../public.css";
 import "../../../bericht.css";
@@ -26,8 +29,16 @@ export default async function Bericht({ params }: { params: Promise<{ gemeinde: 
   const bundle = await publishedBundle(c);
   if (!bundle?.report.text) notFound();
   const base = `/${c.tenant.slug}/${c.slug}`;
-  const period = await periodOf(c);
-  const { report } = bundle;
+  const [period, decision, hidden] = await Promise.all([periodOf(c), publicDecision(c.id), hiddenOf(c)]);
+  // What the editors hid after a report is hidden here too: in the tables, and in the text written before.
+  const r = maskHidden(bundle.result, hidden);
+  const clean = hiddenWords(bundle.result, hidden);
+  const report = {
+    ...bundle.report,
+    text: bundle.report.text?.map((a) => ({ ...a, text: clean(a.text) })) ?? null,
+    sentences: bundle.report.sentences.map((x) => ({ ...x, text: clean(x.text) })),
+  };
+  const decided = decision ? r.statements.filter((s) => decision.points[s.id]) : [];
   return (
     <PublicFrame town={c.tenant} campaign={{ slug: c.slug, title: c.title }} back>
       <main className="wrap pub-report">
@@ -37,8 +48,43 @@ export default async function Bericht({ params }: { params: Promise<{ gemeinde: 
           {c.tenant.name}
           {period ? `, Beteiligung ${period}` : ""}. Fassung {report.version}, freigegeben {report.decidedAt ? `am ${day(report.decidedAt)}` : ""} von der Redaktion.
         </p>
+        {/* The measure is the town's proposal, not a rule in force: say so, and where the decision stands. */}
+        <p className="pub-report-put">{c.tenant.name} hat diese Maßnahme zur Diskussion gestellt:</p>
         <blockquote className="pub-measure">{c.measure}</blockquote>
+        {decision ? <p className="pub-report-put">Wie der {decision.gremium} entschieden hat, steht am Ende des Berichts.</p> : null}
         <ReportText text={report.text!} resultsHref={`${base}/ergebnis`} />
+        {decision ? (
+          <section className="pub-report-decision">
+            <h2>Nachtrag: Was der {decision.gremium} beschlossen hat</h2>
+            <p>
+              <strong>{decisionHead(decision)}</strong> {decision.summary ?? ""}
+            </p>
+            {decided.length ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Aussage</th>
+                    <th scope="col">Behandlung</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {decided.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <span className="num">A{s.nr}</span> {s.text}
+                      </td>
+                      <td>
+                        <b>{outcomeOf(decision.points[s.id]!.outcome)?.label}</b>
+                        {decision.points[s.id]!.reason ? `. ${decision.points[s.id]!.reason}` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            <p className="small muted">Der Nachtrag ist nicht Teil des freigegebenen Berichts. Die Verwaltung hat ihn nach der Sitzung eingetragen.</p>
+          </section>
+        ) : null}
         <section className="pub-report-how">
           <h2>Wie dieser Bericht entstanden ist</h2>
           <p>

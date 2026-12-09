@@ -9,11 +9,12 @@ import { sql } from "@policy/db";
 import type { NodeReview, QuestionKey, Richtung, StepKey } from "@policy/pipeline/kern";
 
 import { getDb } from "./db";
+import type { JobKind } from "./kern";
 
 type Row = Record<string, unknown>;
 const rows = async (q: ReturnType<typeof sql>) => (await getDb().execute(q)).rows as Row[];
 
-export type Typ = "T" | "W" | "verfahren";
+export type Typ = "T" | "W" | "G" | "verfahren";
 export type NodeStatus = "draft" | "released" | "rejected" | "merged";
 export type Rolle = "schluss" | "praemisse" | "beitrag";
 
@@ -31,6 +32,13 @@ export interface Node {
   einwand: string | null;
   review: NodeReview | null;
   releasedBy: string | null;
+  /** T3: the statement in Leichte Sprache, drafted by the machine, released by the editors. */
+  leicht: string | null;
+  leichtStatus: "entwurf" | "frei" | null;
+  /** B3: where a premise stands in the town's justification or one of its documents, verbatim. */
+  stelle: { zitat: string; datei: string | null } | null;
+  /** Mode "zwei": what one person released or changed and waits for a second (lib/zwei.ts). */
+  pendingSecond: { by: string; at: string; kind: "freigabe" | "aenderung"; edits?: Record<string, unknown> } | null;
   createdAt: string;
   /** Moves that belong to the node (linked or waiting with it), by stance. */
   agree: number;
@@ -86,6 +94,12 @@ function toNode(r: Row): Node {
     einwand: (r.einwand as string | null) ?? null,
     review: (r.review as NodeReview | null) ?? null,
     releasedBy: (r.released_by as string | null) ?? null,
+    leicht: (r.leicht as string | null) ?? null,
+    leichtStatus: (r.leicht_status as "entwurf" | "frei" | null) ?? null,
+    stelle: ((r.proposal as { stelle?: { zitat: string; datei: string | null } } | null)?.stelle ?? null),
+    pendingSecond: (r.zweite_freigabe as { done?: boolean } | null)?.done
+      ? null
+      : ((r.zweite_freigabe as { by: string; at: string; kind: "freigabe" | "aenderung"; edits?: Record<string, unknown> } | null) ?? null),
     createdAt: String(r.created_at),
     agree: Number(r.agree ?? 0),
     disagree: Number(r.disagree ?? 0),
@@ -195,8 +209,11 @@ export async function loadQueue(consultationId: string): Promise<Queue> {
     WHERE p.consultation_id = ${consultationId} AND p.rolle IS NOT NULL AND p.status = 'draft'
     ORDER BY CASE p.rolle WHEN 'schluss' THEN 0 WHEN 'praemisse' THEN 1 ELSE 2 END, p.created_at, p.ord`);
   const all = nodes.map(toNode);
+  // Also contributions whose author objected to the point's label (they stay attached; R2).
   const uncertain = await rows(sql`${MOVE_SELECT} JOIN map_points p ON p.id = m.map_point_id
-    WHERE m.consultation_id = ${consultationId} AND m.state = 'vorgelegt' AND p.status = 'released' ORDER BY m.created_at`);
+    WHERE m.consultation_id = ${consultationId} AND p.status = 'released'
+      AND (m.state = 'vorgelegt' OR (m.state = 'verknuepft' AND COALESCE((m.decision->>'etikett_offen')::boolean, false)))
+    ORDER BY m.created_at`);
   const samples = await rows(sql`${MOVE_SELECT}
     WHERE m.consultation_id = ${consultationId} AND m.sample AND m.state <> 'vorgelegt' AND (m.decision->>'geprueft') IS NULL
     ORDER BY m.decided_at`);
@@ -210,12 +227,24 @@ export async function loadQueue(consultationId: string): Promise<Queue> {
 
 export const queueSize = (q: Queue) => q.skeleton.length + q.proposals.length + q.uncertain.length + q.samples.length;
 
+/**
+ * Texts the machine has not finished reading (letters, uploads, citizens' own points) and texts it could not
+ * read at all: both miss a result stored now.
+ */
+export async function countReading(campaignId: string): Promise<{ reading: number; failed: number }> {
+  const r = await rows(sql`
+    SELECT count(*) FILTER (WHERE state IN ('wartet', 'laeuft')) AS reading, count(*) FILTER (WHERE state = 'fehler') AS failed
+    FROM campaign_jobs WHERE campaign_id = ${campaignId} AND kind IN ('zerlegen', 'kurzaussage')`);
+  return { reading: Number(r[0]!.reading), failed: Number(r[0]!.failed) };
+}
+
 export async function countQueue(consultationId: string): Promise<number> {
   const r = await rows(sql`
     SELECT
       (SELECT count(*) FROM map_points WHERE consultation_id = ${consultationId} AND rolle IS NOT NULL AND status = 'draft')
     + (SELECT count(*) FROM moves m JOIN map_points p ON p.id = m.map_point_id
-        WHERE m.consultation_id = ${consultationId} AND m.state = 'vorgelegt' AND p.status = 'released')
+        WHERE m.consultation_id = ${consultationId} AND p.status = 'released'
+          AND (m.state = 'vorgelegt' OR (m.state = 'verknuepft' AND COALESCE((m.decision->>'etikett_offen')::boolean, false))))
     + (SELECT count(*) FROM moves WHERE consultation_id = ${consultationId} AND sample AND state <> 'vorgelegt' AND (decision->>'geprueft') IS NULL)
     AS n`);
   return Number(r[0]!.n);
@@ -225,7 +254,7 @@ export async function countQueue(consultationId: string): Promise<number> {
 
 export interface Job {
   id: string;
-  kind: "skelett" | "zerlegen" | "kurzaussage" | "lagernamen" | "bericht";
+  kind: JobKind;
   state: "wartet" | "laeuft" | "fertig" | "fehler";
   filename: string | null;
   sender: string | null;
@@ -261,7 +290,7 @@ export async function openingCheck(consultationId: string) {
   const skeletonOpen = count((x) => x.rolle !== "beitrag" && x.status === "draft");
   const skeletonReleased = count((x) => x.rolle === "praemisse" && x.status === "released");
   const rootReleased = count((x) => x.rolle === "schluss" && x.status === "released") > 0;
-  const stepsCovered = (["lage", "wirkung", "weg", "eingriff"] as const).filter((s) =>
+  const stepsCovered = (["lage", "wirkung", "ziel", "wert"] as const).filter((s) =>
     r.some((x) => x.schritt === s && x.status === "released" && x.rolle === "praemisse"),
   ).length;
   const released = count((x) => x.status === "released");

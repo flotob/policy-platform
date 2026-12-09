@@ -17,8 +17,8 @@ export function kernCampaign(c: Campaign, town: string): KernCampaign {
       question: c.question,
       measure: c.measure,
       justification: c.justification,
-      steps: STEPS.map((s) => ({ key: s.key, label: s.label, these: c.steps[s.key] ?? "" })),
-      questions: QUESTIONS.map((q) => ({ key: q.key, label: q.label, steps: q.steps })),
+      steps: STEPS.map((s) => ({ key: s.key, label: s.label, hint: s.hint, these: c.steps[s.key] ?? "" })),
+      questions: QUESTIONS.map((q) => ({ key: q.key, label: q.label, hint: q.hint, steps: q.steps })),
     },
     params: { matchThreshold: c.params.matchThreshold, sampleRate: c.params.sampleRate, editorialMode: c.params.editorialMode },
   };
@@ -37,7 +37,7 @@ export async function kernDeps(log: (m: string) => void): Promise<KernDeps> {
   return { db: getDb(), llm, judge, log };
 }
 
-export type JobKind = "skelett" | "zerlegen" | "kurzaussage" | "lagernamen" | "bericht";
+export type JobKind = "skelett" | "zerlegen" | "kurzaussage" | "lagernamen" | "bericht" | "leicht";
 
 export async function enqueue(
   tenantId: string,
@@ -57,7 +57,9 @@ export async function enqueue(
       SELECT 1 FROM campaign_jobs WHERE campaign_id = ${campaignId} AND kind = ${kind}
         AND file_id IS NOT DISTINCT FROM ${fileId}::uuid AND submission_id IS NOT DISTINCT FROM ${submissionId}::uuid
         AND result_id IS NOT DISTINCT FROM ${resultId}::uuid AND report_id IS NOT DISTINCT FROM ${reportId}::uuid
-        AND state IN ('wartet', 'laeuft'))`);
+        -- Leichte Sprache: a job already running may have read the statements before a newer one came in, so
+        -- only a waiting job of its kind makes the request redundant (Codex review).
+        AND (state = 'wartet' OR (state = 'laeuft' AND ${kind} <> 'leicht')))`);
 }
 
 /** The points under vote, as the door-2 check compares against them. */

@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { PublicFrame } from "@/components/PublicFrame";
 import { getPublicCampaign } from "@/lib/campaigns";
-import { getParticipant } from "@/lib/teilnahme";
+import { getParticipant, LIMITS } from "@/lib/teilnahme";
 
 import { UploadForm } from "../DoorForms";
 import "../../public.css";
@@ -24,10 +24,16 @@ export default async function Stellungnahme({ params }: { params: Promise<{ geme
         <h1 className="serif">Stellungnahme einreichen</h1>
         <p className="pub-lead">
           Für längere Schreiben, etwa von Vereinen, Betrieben oder Fachleuten. Die Maschine zerlegt sie in einzelne Argumente; jedes kommt dorthin,
-          wo es hingehört, und zählt als deine Stimme. Ein Mensch aus der Redaktion prüft alles Neue. Über einen Link verfolgst du, was aus jedem
+          wo es hingehört, und zählt als Ihre Stimme. Ein Mensch aus der Redaktion prüft alles Neue. Über einen Link verfolgen Sie, was aus jedem
           Argument geworden ist.
         </p>
-        <UploadForm gemeinde={c.tenant.slug} verfahren={c.slug} needsCode={c.params.access === "einladung" && !me} />
+        {c.fictional ? (
+          <p className="notice small">
+            Dies ist ein Beispiel mit erfundenen Inhalten. Was Sie hier schreiben, sehen auch andere Besucher, die sich das Beispiel aus Sicht der
+            Verwaltung ansehen. Bitte nichts Persönliches eintragen.
+          </p>
+        ) : null}
+        <UploadForm gemeinde={c.tenant.slug} verfahren={c.slug} needsCode={c.params.access === "einladung" && !me} filesPerDay={LIMITS.uploadsPerDay} />
       </main>
     </PublicFrame>
   );

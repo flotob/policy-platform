@@ -1,10 +1,16 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useMemo, useState } from "react";
 
+import { senderKey } from "@policy/pipeline/kern/absender";
+
+import { FilePicker } from "@/components/FilePicker";
+import type { KnownSender } from "@/lib/absender";
+import { READABLE_ACCEPT } from "@/lib/files";
 import { EDITORIAL_MODES, STEPS, type CampaignParams, type EditorialMode, type Steps } from "@/lib/params";
 
 import { createCampaign, generateInvites, saveBasics, saveJustification, saveProcess, uploadFile, type ActionState } from "./actions";
+import { Letters, type LetterInfo } from "./letters";
 
 export function Status({ state, pending }: { state: ActionState; pending: boolean }) {
   if (pending) return <span className="form-status muted">Wird gespeichert …</span>;
@@ -195,6 +201,35 @@ export function ProcessForm({ id, params }: { id: string; params: CampaignParams
           </span>
         </label>
       </fieldset>
+      <label className="check">
+        <input type="checkbox" name="leichteSprache" defaultChecked={params.leichteSprache} />
+        <span>
+          <strong>Aussagen auch in Leichter Sprache.</strong> Die Maschine entwirft zu jeder Aussage eine Fassung in Leichter Sprache, die
+          Redaktion gibt sie frei. Abgestimmt wird immer über dieselbe Aussage.
+        </span>
+      </label>
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="saturationWindow">Ausgeschöpft nach</label>
+          <input id="saturationWindow" name="saturationWindow" type="number" min={5} max={500} className="input" defaultValue={params.saturationWindow} />
+          <span className="hint">Eingaben in Folge ohne neuen Punkt. Dann empfehlen wir, zu schließen; schließen tun Sie.</span>
+        </div>
+        <div className="field">
+          <label htmlFor="householdMax">Personen je Haushaltscode</label>
+          <input id="householdMax" name="householdMax" type="number" min={1} max={20} className="input" defaultValue={params.householdMax} />
+          <span className="hint">So viele Personen eines Haushalts können einen Code vom Abfallkalender nutzen.</span>
+        </div>
+        <div className="field">
+          <label htmlFor="stadtteile">Stadtteile für freiwillige Angaben</label>
+          <textarea id="stadtteile" name="stadtteile" className="textarea" rows={3} defaultValue={params.stadtteile.join("\n")} placeholder={"Altstadt\nWeststadt\nNord"} />
+          <span className="hint">Eine Zeile je Stadtteil. Teilnehmende können ihren Stadtteil und ihr Alter angeben, müssen aber nicht; der Bericht zeigt, wer fehlt.</span>
+        </div>
+        <div className="field">
+          <label htmlFor="rulesDecided">Vom Gemeinderat beschlossen am</label>
+          <input id="rulesDecided" name="rulesDecided" type="date" className="input" defaultValue={params.rulesDecided ?? ""} />
+          <span className="hint">Wenn der Rat diese Spielregeln beschlossen hat. Sie stehen auf der Seite des Verfahrens.</span>
+        </div>
+      </div>
       <div className="form-foot">
         <button type="submit" className="btn" disabled={pending}>
           Speichern
@@ -205,43 +240,17 @@ export function ProcessForm({ id, params }: { id: string; params: CampaignParams
   );
 }
 
-export function UploadForm({ id }: { id: string }) {
+/**
+ * Upload: one file or several at once (a statement and its attachments). Several statements of one
+ * sender count as one participant — said in the form, and shown when the typed name is already known.
+ */
+export function UploadForm({ id, senders }: { id: string; senders: KnownSender[] }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(uploadFile.bind(null, id), {});
+  // After an upload the fields start empty again; after an error they keep what was typed.
+  const formKey = useMemo(() => (state.ok ? Math.random() : 0), [state]);
   return (
-    <form action={action} className="ws-form upload-form">
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="role">Was ist das?</label>
-          <select id="role" name="role" className="select" defaultValue={state.values?.role ?? "stellungnahme"} key={state.values?.role ?? "r"}>
-            <option value="entwurf">Entwurf (Satzung, Vorlage)</option>
-            <option value="unterlage">Unterlage (Gutachten, Daten)</option>
-            <option value="stellungnahme">Eingegangene Stellungnahme</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="file">Datei</label>
-          <input id="file" name="file" type="file" className="input" accept=".pdf,.docx,.doc,.txt,.odt" required />
-          <span className="hint">PDF, Word oder Text, bis 20 MB.</span>
-        </div>
-      </div>
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="sender">Absender (bei Stellungnahmen)</label>
-          <input id="sender" name="sender" className="input" placeholder="Stadtwerke Musterstadt" defaultValue={state.values?.sender} />
-        </div>
-        <div className="field">
-          <label htmlFor="senderType">Art des Absenders</label>
-          <select id="senderType" name="senderType" className="select" defaultValue={state.values?.senderType ?? ""} key={state.values?.senderType ?? "t"}>
-            <option value="">Keine Angabe</option>
-            <option value="verband">Verband oder Verein</option>
-            <option value="unternehmen">Unternehmen</option>
-            <option value="behoerde">Behörde oder öffentliche Stelle</option>
-            <option value="wissenschaft">Wissenschaft</option>
-            <option value="politik">Politik</option>
-            <option value="privat">Privatperson</option>
-          </select>
-        </div>
-      </div>
+    <form action={action} className="ws-form upload-form" key={formKey}>
+      <UploadFields values={state.values ?? {}} senders={senders} />
       <div className="form-foot">
         <button type="submit" className="btn" disabled={pending}>
           Hochladen
@@ -252,28 +261,161 @@ export function UploadForm({ id }: { id: string }) {
   );
 }
 
-/** Invitation codes: generated here, shown exactly once to print or send. */
-export function InviteForm({ id, total, used }: { id: string; total: number; used: number }) {
+function UploadFields({ values, senders }: { values: Record<string, string>; senders: KnownSender[] }) {
+  const [role, setRole] = useState(values.role ?? "stellungnahme");
+  const [sender, setSender] = useState(values.sender ?? "");
+  const [senderType, setSenderType] = useState(values.senderType ?? "");
+  const statement = role === "stellungnahme";
+  return (
+    <>
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="role">Was ist das?</label>
+          <select id="role" name="role" className="select" value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="entwurf">Entwurf (Satzung, Vorlage)</option>
+            <option value="unterlage">Unterlage (Gutachten, Daten)</option>
+            <option value="stellungnahme">Eingegangene Stellungnahme</option>
+          </select>
+        </div>
+        <FilePicker
+          id="file"
+          name="file"
+          label="Dateien"
+          accept={READABLE_ACCEPT}
+          required
+          together={statement ? "Sie zählen als ein Absender." : undefined}
+          hint={
+            <>
+              Mehrere Dateien desselben Absenders auf einmal hochladen: Stellungnahme und Anlagen zählen als ein Absender. PDF, Word (.docx), Text
+              oder ein Scan bzw. Foto, je bis 20 MB. Ältere Word-Dateien (.doc) bitte als .docx oder PDF speichern.
+            </>
+          }
+        />
+      </div>
+      <div className="field-row">
+        <SenderField id="sender" name="sender" label="Absender (bei Stellungnahmen)" placeholder="Stadtwerke Musterstadt" value={sender} onChange={setSender}
+          senders={senders} active={statement && senderType !== "privat"}
+          hint="Bei einer Privatperson erscheint der Name nirgends öffentlich, nur „Privatperson“." />
+        <div className="field">
+          <label htmlFor="senderType">Art des Absenders</label>
+          <select id="senderType" name="senderType" className="select" value={senderType} onChange={(e) => setSenderType(e.target.value)}>
+            <option value="">Keine Angabe</option>
+            <option value="verband">Verband oder Verein</option>
+            <option value="unternehmen">Unternehmen</option>
+            <option value="behoerde">Behörde oder öffentliche Stelle</option>
+            <option value="wissenschaft">Wissenschaft</option>
+            <option value="politik">Politik</option>
+            <option value="privat">Privatperson</option>
+          </select>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The sender's name, with the names already on file to pick from, and a word when it is one of them. */
+export function SenderField(props: {
+  id: string;
+  name: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (v: string) => void;
+  senders: KnownSender[];
+  /** Only organisations are matched by name. */
+  active: boolean;
+  hint: string;
+}) {
+  const known = props.active && props.value.trim() ? props.senders.find((s) => senderKey(s.name) === senderKey(props.value)) : undefined;
+  const listId = `${props.id}-bekannt`;
+  return (
+    <div className="field">
+      <label htmlFor={props.id}>{props.label}</label>
+      <input
+        id={props.id}
+        name={props.name}
+        className="input"
+        placeholder={props.placeholder}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+        list={props.active && props.senders.length ? listId : undefined}
+        autoComplete="off"
+      />
+      {props.active && props.senders.length ? (
+        <datalist id={listId}>
+          {props.senders.map((s) => (
+            <option key={s.name} value={s.name} />
+          ))}
+        </datalist>
+      ) : null}
+      <span className="hint">
+        {known
+          ? `Von „${known.name}“ ${known.files === 1 ? "liegt schon eine Datei" : `liegen schon ${known.files} Dateien`} vor. Was Sie jetzt eintragen, zählt zum selben Absender.`
+          : props.hint}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Codes for letters: invitations (access "einladung") or the cross-check by lot (an open
+ * procedure: residents drawn by the town get a letter; their votes are also counted apart).
+ * Shown exactly once, to print as letters or to hand to a mail merge; kept only as hashes.
+ */
+export function InviteForm({ id, total, used, drawn, drawnUsed, households = 0, householdUsers = 0, householdMax = 5, invitation, info }: {
+  id: string;
+  total: number;
+  used: number;
+  drawn: number;
+  drawnUsed: number;
+  /** T2: codes for every household (e.g. on the waste calendar), and how many persons used them. */
+  households?: number;
+  householdUsers?: number;
+  householdMax?: number;
+  /** Access "einladung": every participant needs a code. */
+  invitation: boolean;
+  info: Omit<LetterInfo, "drawn">;
+}) {
   const [state, action] = useActionState<ActionState, FormData>(generateInvites.bind(null, id), {});
+  const [kind, setKind] = useState<"einladung" | "gelost" | "haushalt">(invitation ? "einladung" : "gelost");
+  const codes = state.ok ? state.ok.split("\n").filter(Boolean) : [];
+  const lastKind = state.values?.kind === "gelost" ? "gelost" : state.values?.kind === "einladung" ? "einladung" : state.values?.kind === "haushalt" ? "haushalt" : kind;
   return (
     <div className="invites">
       <p className="small muted">
-        {total ? `${total} Codes erzeugt, ${used} davon benutzt.` : "Noch keine Codes."} Jeder Code öffnet die Beteiligung für genau eine Person.
+        {invitation ? `${total - drawn} Einladungscodes erzeugt, ${used - drawnUsed} benutzt. ` : ""}
+        {drawn ? `${drawn} Codes für die Gegenprobe durch Los, ${drawnUsed} davon benutzt.` : invitation ? "" : "Noch keine Codes für die Gegenprobe."}
+        {households ? ` ${households} Haushaltscodes, von ${householdUsers} ${householdUsers === 1 ? "Person" : "Personen"} genutzt (höchstens ${householdMax} je Code).` : ""}
       </p>
       <form action={action} className="invites-form">
+        <select name="kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as "einladung" | "gelost" | "haushalt")} aria-label="Art der Codes">
+          {invitation ? <option value="einladung">Einladungen</option> : null}
+          <option value="gelost">Gegenprobe durch Los</option>
+          <option value="haushalt">Haushaltscodes, etwa für den Abfallkalender</option>
+        </select>
         <label htmlFor="count" className="small">
-          Neue Codes
+          Anzahl
         </label>
-        <input id="count" name="count" type="number" min={1} max={5000} defaultValue={100} className="input" style={{ width: 110 }} />
+        <input id="count" name="count" type="number" min={1} max={kind === "haushalt" ? 50000 : 5000} defaultValue={kind === "gelost" ? 2000 : kind === "haushalt" ? 10000 : 100} className="input" style={{ width: 110 }} />
         <button type="submit" className="btn btn-quiet btn-small">
           Codes erzeugen
         </button>
       </form>
       {state.error ? <p className="error">{state.error}</p> : null}
-      {state.ok ? (
-        <div className="field">
-          <label htmlFor="codes">Die neuen Codes: jetzt kopieren oder drucken. Sie werden nicht noch einmal angezeigt.</label>
-          <textarea id="codes" className="textarea num" readOnly rows={8} value={state.ok} />
+      {codes.length ? (
+        <div className="field invites-new">
+          <label htmlFor="codes">
+            {codes.length} neue Codes. Jetzt drucken oder als Tabelle sichern: Sie werden nicht noch einmal angezeigt.
+          </label>
+          {lastKind === "haushalt" ? (
+            <p className="small muted">
+              Je Haushalt ein Code, etwa auf den Abfallkalender gedruckt, mit der Adresse dieser Beteiligung. Der Code ist mit keinem Namen verknüpft;
+              bis zu {householdMax} Personen eines Haushalts können ihn nutzen. Ihre Stimmen gelten als bestätigt.
+            </p>
+          ) : (
+            <Letters info={{ ...info, drawn: lastKind === "gelost" }} codes={codes} />
+          )}
+          <textarea id="codes" className="textarea num" readOnly rows={6} value={codes.join("\n")} />
         </div>
       ) : null}
     </div>

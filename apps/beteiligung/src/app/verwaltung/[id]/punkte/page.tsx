@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -7,8 +8,8 @@ import { listNodes, openingCheck, type Node } from "@/lib/redaktion";
 import { requireStaff } from "@/lib/session";
 import { TYP } from "@/lib/vocab";
 
-import { reproposeSkeleton } from "../../actions";
-import { editNodeAction } from "../redaktion/actions";
+import { queueLeicht, reproposeSkeleton } from "../../actions";
+import { editNodeAction, releaseLeichtAction } from "../redaktion/actions";
 import { NodeEditor } from "../redaktion/NodeEditor";
 import "../redaktion.css";
 
@@ -60,6 +61,22 @@ export default async function Punkte({ params, searchParams }: { params: Promise
           </Link>
         ) : null}
       </p>
+      {n.status === "released" && n.leicht ? (
+        <details className="pt-leicht small" open={canEdit && n.leichtStatus === "entwurf"}>
+          <summary>
+            Leichte Sprache{n.leichtStatus === "entwurf" ? " · Entwurf der Maschine, noch nicht freigegeben" : ""}: {n.leicht}
+          </summary>
+          {canEdit ? (
+            <form action={releaseLeichtAction.bind(null, id, n.id)} className="pt-leicht-form">
+              <input type="hidden" name="fuer" value={createHash("md5").update(n.text, "utf8").digest("hex")} />
+              <textarea name="leicht" className="textarea" rows={3} defaultValue={n.leicht} maxLength={400} />
+              <button type="submit" className="btn btn-quiet btn-small">
+                {n.leichtStatus === "entwurf" ? "Freigeben" : "Speichern"}
+              </button>
+            </form>
+          ) : null}
+        </details>
+      ) : null}
       {canEdit && sp.bearbeiten === n.id && n.status === "released" ? (
         <div className="pt-edit">
           {sp.fehler ? <p className="error">{sp.fehler}</p> : null}
@@ -69,7 +86,13 @@ export default async function Punkte({ params, searchParams }: { params: Promise
               der alten Fassung.
             </p>
           ) : null}
-          <NodeEditor key={n.id} node={n} action={editNodeAction.bind(null, id, n.id)} submitLabel="Änderung speichern" />
+          <NodeEditor
+            key={`${n.id}${n.pendingSecond?.at ?? ""}`}
+            // Mode "zwei": a pending change is shown as proposed, so the second person agrees to exactly that.
+            node={campaign.params.editorialMode === "zwei" && n.pendingSecond?.kind === "aenderung" ? ({ ...n, ...n.pendingSecond.edits } as typeof n) : n}
+            action={editNodeAction.bind(null, id, n.id)}
+            submitLabel={campaign.params.editorialMode === "zwei" && n.pendingSecond?.kind === "aenderung" ? "Der Änderung zustimmen" : "Änderung speichern"}
+          />
           <Link href={`?#p-${n.id}`} className="small">
             Abbrechen
           </Link>
@@ -112,6 +135,14 @@ export default async function Punkte({ params, searchParams }: { params: Promise
           </form>
         ) : null}
         {sp.fehler && !sp.bearbeiten ? <p className="notice">{sp.fehler}</p> : null}
+        {canEdit && campaign.params.leichteSprache && nodes.some((n) => n.status === "released" && !n.leicht) ? (
+          <form action={queueLeicht.bind(null, id)} className="pk-repropose">
+            <button type="submit" className="btn btn-quiet btn-small">
+              Leichte Sprache entwerfen lassen
+            </button>
+            <span className="small muted">Für die Aussagen, die noch keine Fassung in Leichter Sprache haben.</span>
+          </form>
+        ) : null}
       </div>
 
       <section className="pk-root">
@@ -157,7 +188,7 @@ export default async function Punkte({ params, searchParams }: { params: Promise
               const contradicted = premises.filter((n) => n.frage === q.key && n.disagree > 0);
               return (
                 <div key={q.key} className="pk-q">
-                  <p className="pk-q-h">Prüffrage: {q.label}</p>
+                  <p className="pk-q-h">Einwand: {q.label}</p>
                   {contradicted.map((n) => (
                     <p key={n.id} className="pk-contra small">
                       {n.disagree} {n.disagree === 1 ? "Beitrag widerspricht" : "Beiträge widersprechen"} der Aussage der Gemeinde „{n.text}“
@@ -166,7 +197,7 @@ export default async function Punkte({ params, searchParams }: { params: Promise
                   {here.length ? (
                     <ul className="pt-list">{here.map(row)}</ul>
                   ) : !contradicted.length ? (
-                    <p className="gap">Diese Prüffrage hat noch niemand gestellt.</p>
+                    <p className="pk-gap">Diesen Einwand hat noch niemand erhoben.</p>
                   ) : null}
                 </div>
               );

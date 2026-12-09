@@ -25,8 +25,8 @@ export function NodeEditor({
   const [schritt, setSchritt] = useState(node.schritt ?? "lage");
   const [richtung, setRichtung] = useState(node.richtung ?? "stuetzt");
   const questions = QUESTIONS.filter((q) => (q.steps as readonly string[]).includes(schritt));
-  const [frage, setFrage] = useState(node.frage ?? questions[0]?.key ?? "lage");
-  const frageOk = questions.some((q) => q.key === frage) ? frage : (questions[0]?.key ?? "lage");
+  const [frage, setFrage] = useState<string>(node.frage ?? questions[0]?.key ?? "empirie");
+  const frageOk = questions.some((q) => q.key === frage) ? frage : (questions[0]?.key ?? "empirie");
   const isRoot = node.rolle === "schluss";
   const isPremise = node.rolle === "praemisse";
 
@@ -45,7 +45,7 @@ export function NodeEditor({
       {isRoot ? null : (
         <fieldset className="plain ne-typ">
           <legend>Art der Aussage</legend>
-          <div className="seg">
+          <div className="ne-seg">
             {(Object.keys(TYP) as (keyof typeof TYP)[])
               .filter((k) => !isPremise || k !== "verfahren")
               .map((k) => (
@@ -70,11 +70,22 @@ export function NodeEditor({
               ))}
             </select>
           </div>
-          {isPremise ? null : (
+          {isPremise ? (
+            <div className="field">
+              <label htmlFor={`frage-${node.id}`}>Beantwortet den Einwand</label>
+              <select id={`frage-${node.id}`} name="frage" className="select" value={frageOk} onChange={(e) => setFrage(e.target.value as typeof frage)}>
+                {questions.map((q) => (
+                  <option key={q.key} value={q.key}>
+                    {q.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
             <>
               <fieldset className="plain">
                 <legend>Richtung</legend>
-                <div className="seg">
+                <div className="ne-seg">
                   <label>
                     <input type="radio" name="richtung" value="stuetzt" checked={richtung === "stuetzt"} onChange={() => setRichtung("stuetzt")} />
                     <span>stützt den Schritt</span>
@@ -86,7 +97,7 @@ export function NodeEditor({
                 </div>
               </fieldset>
               <div className="field">
-                <label htmlFor={`frage-${node.id}`}>Prüffrage</label>
+                <label htmlFor={`frage-${node.id}`}>Einwand</label>
                 <select id={`frage-${node.id}`} name="frage" className="select" value={frageOk} onChange={(e) => setFrage(e.target.value as typeof frage)}>
                   {questions.map((q) => (
                     <option key={q.key} value={q.key}>
