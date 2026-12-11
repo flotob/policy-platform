@@ -3,7 +3,8 @@
  * code fetches them (and checks every quote against the fetched text). Everything the search returned is
  * recorded, so a source the model names but never found can be refused.
  *
- * Kept apart from AgentSdkProvider, which reads citizens' uploads and has no tools at all.
+ * Kept apart from AgentSdkProvider, which reads citizens' uploads and has no tools at all. Used by the
+ * Gesetzes-TÜV only; streit.bar must never call it (model calls on citizens' texts get no tools, 2026-11-20).
  */
 
 import { query } from "@anthropic-ai/claude-agent-sdk";

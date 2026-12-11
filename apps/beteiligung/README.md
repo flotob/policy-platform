@@ -168,11 +168,11 @@ the citizen waits (same claim → "Ja, das meine ich" counts as a vote; opposite
 disagreement; never the measure itself), else through the core loop to the editors; door 3
 uploads read at once; tracking slip per contribution with "Was genau geändert wurde" and the
 author's objection back into the queue; derived votes (assumption 3) recomputed from the moves
-(`kern/votes.ts`); live picture for the town. Migration 0017.
+(`packages/streitbar/src/votes.ts`); live picture for the town. Migration 0017.
 
 Milestone 4 (evaluation and report) done. Closing the participation (B13) freezes the votes;
 the result object is computed once more and stored unchangeable (W9, `campaign_results`, with
-the hashes of matrix and graph). The evaluation is code, no AI (`kern/befund.ts`, tested):
+the hashes of matrix and graph). The evaluation is code, no AI (`packages/streitbar/src/befund.ts`, tested):
 
 | Rule | From | To |
 |---|---|---|
@@ -184,8 +184,8 @@ the hashes of matrix and graph). The evaluation is code, no AI (`kern/befund.ts`
 | W5 per camp pair | the measure + premises; facts and values that divide | Brücke der Gründe / der Ergebnisse · Wertkonflikt · Scheinfaktenstreit · gemischt |
 | W6, W7 | questions without objection or answer; questions spoken to from one side; evidence by class at fact statements | gaps, evidence balance |
 
-Words come from fixed templates (`kern/befund-text.ts`), shared by the results page and the
-report. The report (`kern/bericht.ts`): R1 sentence list with IDs (templates), R2 the language
+Words come from fixed templates (`packages/streitbar/src/befund-text.ts`), shared by the results page and the
+report. The report (`packages/streitbar/src/bericht.ts`): R1 sentence list with IDs (templates), R2 the language
 model writes paragraphs that name their sentence IDs, R3 rules (every paragraph traceable,
 every sentence rendered, no number or statement not in its sentences) plus Jev as an
 independent reader (fidelity, direction, strength per paragraph, < 50 % fails); on failure R2
