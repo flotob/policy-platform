@@ -10,13 +10,13 @@ import { Tabs } from "../../web/Tabs.tsx";
 type Params = Promise<{ dip: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const r = loadResult((await params).dip);
+  const r = await loadResult((await params).dip);
   return { title: r ? `${r.lawName.replace(/\s*\(.*\)$/, "")} durchleuchtet` : "Nicht gefunden" };
 }
 
 export default async function LawLayout({ children, params }: { children: ReactNode; params: Params }) {
   const { dip } = await params;
-  const r = loadResult(dip);
+  const r = await loadResult(dip);
   if (!r) notFound();
   const base = `/${dip}`;
   const published = r.timeline.find((t) => t.what.startsWith("Verkündet"));

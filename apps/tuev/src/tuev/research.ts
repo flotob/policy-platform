@@ -1,12 +1,11 @@
 /** The search: one research run per lane. The model may only search; which address it names must have come up in its searches. */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { searchWeb, type SearchResult } from "@policy/ki";
 import { z } from "zod";
 
+import { gemerkt, merke, nichtGemerkt, NUR_GEMERKT } from "../db.ts";
 import { jsonSchema } from "../steps/schema.ts";
 import type { Bill } from "./bill.ts";
 import { LANES, rowOf } from "./rows.ts";
@@ -49,7 +48,7 @@ const canonUrl = (u: string) => {
   }
 };
 
-export async function researchLane(dir: string, lane: (typeof LANES)[number], bill: Bill, v1: Voice1, stand: string): Promise<LaneResult> {
+export async function researchLane(fall: string, lane: (typeof LANES)[number], bill: Bill, v1: Voice1, stand: string): Promise<LaneResult> {
   const prompt = `Gesetzentwurf: ${bill.title}
 Bundestags-Drucksache ${bill.drs}. Stand heute: ${stand}.
 
@@ -61,13 +60,12 @@ ${v1.rows.map((r) => `- ${rowOf(r.zeile).titel}: ${r.luecke ? "(dazu sagt der En
 
 Dein Rechercheauftrag „${lane.titel}“: ${lane.auftrag}`;
   const req = { system: SYSTEM, prompt, schema: jsonSchema(out) };
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${lane.key}-${createHash("sha256").update(JSON.stringify(req)).digest("hex").slice(0, 16)}.json`);
-  let r: SearchResult<unknown>;
-  if (existsSync(file)) r = JSON.parse(readFileSync(file, "utf8"));
-  else {
+  const key = `${lane.key}-${createHash("sha256").update(JSON.stringify(req)).digest("hex").slice(0, 16)}`;
+  let r = await gemerkt<SearchResult<unknown>>("suche", key);
+  if (!r) {
+    if (NUR_GEMERKT) nichtGemerkt(`suche ${lane.key}`);
     r = await searchWeb<unknown>(req).catch(() => searchWeb<unknown>(req));
-    writeFileSync(file, JSON.stringify(r, null, 1));
+    await merke("suche", key, fall, `suche ${lane.key}`, { system: req.system, prompt: req.prompt }, r);
   }
   const o = out.parse(r.output);
   const seen = new Set(r.seen.map((s) => canonUrl(s.url)));

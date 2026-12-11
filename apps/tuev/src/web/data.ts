@@ -1,27 +1,15 @@
-/**
- * Reads the analysis results. For now straight from .cache/<dip>/result.json
- * (XRAY_DATA points elsewhere); a database comes when there is more than a
- * handful of laws.
- */
-
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+/** Reads the analysis results: the latest x-ray run per bill from the TÜV's database (src/db.ts). */
 
 import { cache } from "react";
 
+import { letzteLaeufe, letzterLauf } from "../db.ts";
 import type { Result } from "../result.ts";
 
-const ROOT = process.env.XRAY_DATA ?? join(process.cwd(), ".cache");
-
-export const loadResult = cache((dip: string): Result | null => {
+export const loadResult = cache(async (dip: string): Promise<Result | null> => {
   if (!/^\d+$/.test(dip)) return null;
-  const file = join(ROOT, dip, "result.json");
-  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Result) : null;
+  return letzterLauf<Result>(dip, "roentgen");
 });
 
-export function listResults(): Result[] {
-  if (!existsSync(ROOT)) return [];
-  return readdirSync(ROOT)
-    .map((d) => loadResult(d))
-    .filter((r): r is Result => !!r);
+export async function listResults(): Promise<Result[]> {
+  return letzteLaeufe<Result>("roentgen");
 }

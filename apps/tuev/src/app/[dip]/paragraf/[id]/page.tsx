@@ -7,7 +7,7 @@ import { adoptedPoints, heat, shortName, slug, unslug } from "../../../../web/de
 
 export default async function Section({ params }: { params: Promise<{ dip: string; id: string }> }) {
   const { dip, id } = await params;
-  const r = loadResult(dip);
+  const r = await loadResult(dip);
   if (!r) notFound();
   const sid = unslug(decodeURIComponent(id));
   const idx = r.law.findIndex((s) => s.id === sid);

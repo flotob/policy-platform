@@ -1,4 +1,4 @@
-/** The shape of .cache/<dip>/result.json — what scripts/run.mts writes and the app reads. Types only. */
+/** The shape of an x-ray run's result — what scripts/run.mts stores and the app reads. Types only. */
 
 import type { Tally } from "./cache.ts";
 import type { Claim } from "./steps/argument.ts";

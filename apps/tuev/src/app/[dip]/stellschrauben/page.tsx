@@ -8,7 +8,7 @@ import { shortName, slug } from "../../../web/derive.ts";
 export default async function Numbers({ params, searchParams }: { params: Promise<{ dip: string }>; searchParams: Promise<{ alle?: string }> }) {
   const { dip } = await params;
   const all = (await searchParams).alle === "ja";
-  const r = loadResult(dip);
+  const r = await loadResult(dip);
   if (!r) notFound();
   const base = `/${dip}`;
   const demandsOf = new Map(r.changes.flatMap((s) => s.changes).map((c) => [c.id, [...new Set(c.demands.map((d) => shortName(d.from)))]]));

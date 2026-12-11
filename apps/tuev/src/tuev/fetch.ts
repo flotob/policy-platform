@@ -6,11 +6,11 @@
 
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
-import { join } from "node:path";
 
 import { readFileText } from "@policy/ki/lesen";
+
+import { merkeSeite, nichtGemerkt, NUR_GEMERKT, seite } from "../db.ts";
 
 export interface Snapshot {
   url: string;
@@ -142,10 +142,12 @@ function charset(type: string, bytes: Uint8Array): string {
   }
 }
 
-export async function fetchSource(url: string, dir: string): Promise<Fetched> {
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${createHash("sha256").update(url).digest("hex").slice(0, 20)}.json`);
-  if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8")) as Fetched;
+/** Fetches a page once per bill; afterwards the snapshot in the database is the source (table seiten). */
+export async function fetchSource(url: string, fall: string): Promise<Fetched> {
+  const key = createHash("sha256").update(url).digest("hex").slice(0, 20);
+  const kept = await seite<Fetched>(fall, key);
+  if (kept) return kept;
+  if (NUR_GEMERKT) nichtGemerkt(`seite ${url}`);
   let out: Fetched;
   const at = new Date().toISOString();
   try {
@@ -167,7 +169,7 @@ export async function fetchSource(url: string, dir: string): Promise<Fetched> {
   } catch (e) {
     out = { ok: false, url, error: String((e as Error).message).slice(0, 200), at };
   }
-  writeFileSync(file, JSON.stringify(out));
+  await merkeSeite(fall, key, url, out.ok, out.ok ? out.doc.fetchedAt : out.at, out);
   return out;
 }
 

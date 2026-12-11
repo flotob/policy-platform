@@ -1,12 +1,13 @@
-/** The TÜV result as plain Markdown, to read and check. Usage: tsx scripts/tuev-text.mts --dip 334923 [--punkte] [--zitate] */
-import { readFileSync } from "node:fs";
-
+/** The latest TÜV run on a bill as plain Markdown, to read and check. Usage: tsx scripts/tuev-text.mts --dip 334923 [--punkte] [--zitate] */
+import { closeDb, letzterLauf } from "../src/db.ts";
 import { rowOf } from "../src/tuev/rows.ts";
 import type { TuevResult } from "../src/tuev/types.ts";
 
 const i = process.argv.indexOf("--dip");
-const dip = i > 0 ? process.argv[i + 1] : "334923";
-const r = JSON.parse(readFileSync(new URL(`../.cache/tuev-${dip}/tuev.json`, import.meta.url), "utf8")) as TuevResult;
+const dip = i > 0 ? process.argv[i + 1]! : "334923";
+const r = await letzterLauf<TuevResult>(dip, "tuev");
+await closeDb();
+if (!r) throw new Error(`kein TÜV-Lauf für DIP ${dip} in der Datenbank`);
 const f = new Map(r.findings.map((x) => [x.id, x]));
 const s = new Map(r.sources.map((x) => [x.id, x]));
 const name = (id: string) => `${s.get(f.get(id)!.source)!.herausgeber} [${id}/${f.get(id)!.source}]`;

@@ -9,7 +9,7 @@ import { claimPressure, shortName, stepOrder } from "../../../web/derive.ts";
 
 export default async function Argument({ params }: { params: Promise<{ dip: string }> }) {
   const { dip } = await params;
-  const r = loadResult(dip);
+  const r = await loadResult(dip);
   if (!r) notFound();
   const base = `/${dip}`;
   const cp = claimPressure(r);

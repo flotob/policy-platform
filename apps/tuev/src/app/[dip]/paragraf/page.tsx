@@ -7,7 +7,7 @@ import { heat } from "../../../web/derive.ts";
 
 export default async function Sections({ params }: { params: Promise<{ dip: string }> }) {
   const { dip } = await params;
-  const r = loadResult(dip);
+  const r = await loadResult(dip);
   if (!r) notFound();
   const base = `/${dip}`;
   const rows = heat(r);

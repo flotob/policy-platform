@@ -3,8 +3,11 @@ import Link from "next/link";
 import { listResults } from "../web/data.ts";
 import { de } from "../web/derive.ts";
 
-export default function Home() {
-  const laws = listResults();
+// The list comes from the database: read it on every request, not once at build time.
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const laws = await listResults();
   return (
     <main className="page narrow">
       <header className="lawhead">

@@ -2,16 +2,16 @@
  * One bill through the Gesetzes-TÜV: column 1 (the government), research on the web, checked findings, column 2.
  * Needs only the bill (the harvester's DIP export, which also carries the official papers of the procedure).
  *
- * Usage (from apps/tuev): tsx scripts/tuev.mts --dip 334923 [--bis suche|quellen|befunde] [--suchen 2] [--leser 3]
- * Every answer is cached in .cache/tuev-<dip>/; a rerun asks only what changed. Result: .cache/tuev-<dip>/tuev.json
+ * Usage (from apps/tuev): tsx scripts/tuev.mts --dip 334923 [--bis spalte1|suche|quellen|befunde] [--suchen 2] [--leser 3]
+ *   [--stand YYYY-MM-DD: research as of that day, default today]
+ * Every answer and every fetched page is kept in the TÜV's database (TUEV_DATABASE_URL, src/db.ts); a rerun asks
+ * only what changed. The result is stored as a run (table laeufe); scripts/tuev-text.mts shows it as text.
  */
-
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { AgentSdkProvider, JevJudge } from "@policy/ki";
 
 import { pool, Store } from "../src/cache.ts";
+import { closeDb, speichereLauf } from "../src/db.ts";
 import { DEFAULT_EXPORT_ROOT, loadCase } from "../src/sources.ts";
 import { cutBill } from "../src/tuev/bill.ts";
 import { fetchSource } from "../src/tuev/fetch.ts";
@@ -30,9 +30,13 @@ const dip = arg("dip") ?? "334923";
 const bis = arg("bis");
 const t0 = Date.now();
 const log = (m: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(5)}s ${m}`);
-const dir = join(new URL("../.cache/", import.meta.url).pathname, `tuev-${dip}`);
-mkdirSync(dir, { recursive: true });
-const store = new Store(dir, new AgentSdkProvider(), new JevJudge(), log);
+const fall = `tuev-${dip}`;
+const begonnen = new Date();
+const store = new Store(fall, new AgentSdkProvider(), new JevJudge(), log);
+const stop = async () => {
+  await closeDb();
+  process.exit(0);
+};
 
 const c = loadCase(dip, arg("export") ?? DEFAULT_EXPORT_ROOT);
 const billDoc = c.docs.find((d) => d.kind === "drucksache:Gesetzentwurf" && /^\d{7}\.pdf$/.test(d.filename));
@@ -44,17 +48,18 @@ log(`Titel: ${bill.title}`);
 const v1 = await readGovernment(store, bill);
 for (const r of v1.rows) log(`  ${r.zeile}: ${r.luecke ? "LÜCKE" : r.text}`);
 if (v1.dropped.length) log(`  nicht gefundene Zitate: ${v1.dropped.length}`);
-if (bis === "spalte1") process.exit(0);
+if (bis === "spalte1") await stop();
 
 // ——— the search ———
-const stand = new Date().toISOString().slice(0, 10);
+// The research is "as of" this day (it is part of the search request); --stand repeats an earlier run exactly.
+const stand = arg("stand") ?? new Date().toISOString().slice(0, 10);
 const lanes = await pool(LANES, Number(arg("suchen") ?? 2), async (l) => {
-  const r = await researchLane(join(dir, "suche"), l, bill, v1, stand);
+  const r = await researchLane(fall, l, bill, v1, stand);
   log(`[suche] ${l.key}: ${r.queries.length} Suchen, ${r.seen} Treffer, ${r.quellen.length} Quellen gewählt${r.refused.length ? `, ${r.refused.length} nicht aus der Suche → verworfen` : ""}`);
   return r;
 });
 for (const f of lanes.failed) log(`[suche] FAILED ${f.item.key}: ${f.error}`);
-if (bis === "suche") process.exit(0);
+if (bis === "suche") await stop();
 
 const wanted = new Map<string, { url: string; lanes: string[]; warum: string[]; herausgeber: string }>();
 for (const l of lanes.results) {
@@ -66,7 +71,7 @@ for (const l of lanes.results) {
     wanted.set(k, w);
   }
 }
-const fetched = await pool([...wanted.values()], 4, async (w) => ({ w, r: await fetchSource(w.url, join(dir, "seiten")) }));
+const fetched = await pool([...wanted.values()], 4, async (w) => ({ w, r: await fetchSource(w.url, fall) }));
 const sources: Source[] = [];
 // The official papers of the procedure, and the Normenkontrollrat's statement printed with the bill.
 const official = c.docs.filter((d) => ["drucksache:Stellungnahme", "drucksache:Unterrichtung", "drucksache:Beschlussempfehlung und Bericht", "drucksache:Bericht"].includes(d.kind));
@@ -91,7 +96,7 @@ for (const x of fetched.results) {
 sources.forEach((s, i) => (s.id = `q${i + 1}`));
 log(`[quellen] ${wanted.size} gefunden, ${sources.length} gelesen (davon ${sources.filter((s) => s.weg === "amtlich").length} amtliche Papiere), ${unread.length} nicht lesbar`);
 for (const u of unread) log(`  nicht lesbar: ${u.url} (${u.error})`);
-if (bis === "quellen") process.exit(0);
+if (bis === "quellen") await stop();
 
 // ——— findings ———
 const rejected: Rejected[] = [];
@@ -114,7 +119,7 @@ read.results.forEach((r, i) => {
 });
 log(`[befunde] ${findings.length} geprüfte Befunde, ${rejected.length} verworfen`);
 for (const r of ROWS) log(`  ${r.key}: ${findings.filter((f) => f.zeile === r.key).length}`);
-if (bis === "befunde") process.exit(0);
+if (bis === "befunde") await stop();
 
 // ——— column 2 ———
 const byId = new Map(sources.map((s) => [s.id, s]));
@@ -131,15 +136,17 @@ const result: TuevResult = {
   title: bill.title,
   url: billDoc.url,
   createdAt: new Date().toISOString(),
+  stand,
   voice1: v1,
   voice2,
   sources: sources.map(({ text: _, ...s }) => s),
   findings,
   log: { lanes: lanes.results, unread, rejected, dropped, failed: [...lanes.failed.map((f) => f.item.key), ...read.failed.map((f) => f.item.url)], tally: store.tally },
 };
-writeFileSync(join(dir, "tuev.json"), JSON.stringify(result, null, 1));
+const lauf = await speichereLauf({ dip, drs: bill.drs, titel: bill.title, url: billDoc.url }, "tuev", begonnen, result);
 for (const r of voice2) {
   log(`\n== ${ROWS.find((x) => x.key === r.zeile)!.titel}`);
   for (const k of r.kern) console.log(`   ${k.art === "befund" ? "" : `[${k.art}] `}${k.satz} (${k.ids.join(", ")})`);
 }
-log(`fertig; ${dropped.length} Sätze in der Schlussprüfung gestrichen oder berichtigt; ${JSON.stringify(store.tally)}`);
+log(`fertig (Lauf ${lauf}); ${dropped.length} Sätze in der Schlussprüfung gestrichen oder berichtigt; ${JSON.stringify(store.tally)}`);
+await stop();

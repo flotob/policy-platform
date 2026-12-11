@@ -1,19 +1,17 @@
 /**
  * X-ray of one federal bill: reads the official documents of a DIP procedure
- * (harvester export), runs the steps, and writes .cache/<dip>/result.json.
- * Every model answer is cached, so a rerun only asks what changed.
+ * (harvester export), runs the steps, and stores the result as a run in the TÜV's database (table laeufe,
+ * art 'roentgen'). Every model answer is kept there too, so a rerun only asks what changed.
  *
  * Usage (from apps/tuev; the Jev key is in the platform's .env.local):
  *   set -a && source ../../../platform/.env.local && set +a
  *   tsx scripts/run.mts --dip 302875 [--export <harvester export root>]
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { AgentSdkProvider, JevJudge } from "@policy/ki";
 
 import { Store } from "../src/cache.ts";
+import { closeDb, speichereLauf } from "../src/db.ts";
 import { compareLaws } from "../src/diff.ts";
 import { parseBundesratDecision, parseCommitteeReport, parseDraft, parsePassed } from "../src/parse.ts";
 import { DEFAULT_EXPORT_ROOT, loadCase, pickDoc } from "../src/sources.ts";
@@ -50,9 +48,8 @@ const title = c.title;
 const lawName = short ? `${short[1]} (${short[2]})` : title;
 log(`${lawName}: ${draft.law.length} sections, ${draft.bundesrat.points.length} Bundesrat points, ${c.statements.length} statements`);
 
-const dir = join(new URL("../.cache/", import.meta.url).pathname, dip);
-mkdirSync(dir, { recursive: true });
-const store = new Store(dir, new AgentSdkProvider(), new JevJudge(), log);
+const begonnen = new Date();
+const store = new Store(dip, new AgentSdkProvider(), new JevJudge(), log);
 
 const part = (list: typeof draft.vorblatt, key: string) => {
   const p = list.find((x) => x.key === key);
@@ -132,7 +129,8 @@ const result = {
   documents: c.docs.map((d) => ({ kind: d.kind, filename: d.filename, url: d.url })),
   tally: store.tally,
 };
-writeFileSync(join(dir, "result.json"), JSON.stringify(result, null, 1));
-log(`written ${join(dir, "result.json")}`);
+const lauf = await speichereLauf({ dip, drs, titel: title, url: c.url }, "roentgen", begonnen, result);
+log(`gespeichert als Lauf ${lauf}`);
 log(`LLM ${store.tally.llmCalls} calls (+${store.tally.llmCached} cached, ${(store.tally.llmMs / 60000).toFixed(1)} min) · Jev ${store.tally.jevCalls} requests (+${store.tally.jevCached} cached, ${store.tally.jevTokens} tokens)`);
+await closeDb();
 process.exit(0);

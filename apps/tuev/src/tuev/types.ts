@@ -66,6 +66,8 @@ export interface TuevResult {
   title: string;
   url: string;
   createdAt: string;
+  /** the day the research was done "as of" (part of the search request) */
+  stand?: string;
   voice1: Voice1;
   voice2: Voice2Row[];
   sources: Omit<Source, "text">[];

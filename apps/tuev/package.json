@@ -8,10 +8,13 @@
     "build": "next build",
     "start": "next start --port 3400",
     "typecheck": "tsc --noEmit",
+    "migrate": "tsx scripts/migrate.mts",
+    "tuev": "tsx scripts/tuev.mts",
     "xray": "tsx scripts/run.mts"
   },
   "dependencies": {
     "@policy/ki": "workspace:*",
+    "pg": "^8.13.0",
     "zod": "^4.0.0",
     "next": "^15.5.29",
     "react": "^19.0.0",
@@ -19,6 +22,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
     "tsx": "^4.19.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0"

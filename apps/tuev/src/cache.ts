@@ -1,14 +1,14 @@
 /**
- * Every model answer is kept on disk with its provenance, keyed by the exact
- * request: a rerun asks nothing twice, and every judgment on the page can be
- * traced to the raw answer it came from (.cache/<case>/{llm,jev}/<hash>.json).
+ * Every model answer is kept in the TÜV's database with its provenance, keyed by the exact request
+ * (table antworten): a rerun asks nothing twice, and every judgment on the page can be traced to the raw
+ * answer it came from.
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 
 import type { CallProvenance, EntryType, GenerateRequest, JevJudge, JudgeProvenance, LlmProvider, Questions } from "@policy/ki";
+
+import { gemerkt, merke, nichtGemerkt, NUR_GEMERKT } from "./db.ts";
 
 export interface Tally {
   llmCalls: number;
@@ -25,28 +25,28 @@ export class Store {
   readonly tally: Tally = { llmCalls: 0, llmCached: 0, llmMs: 0, jevCalls: 0, jevCached: 0, jevTokens: 0 };
 
   constructor(
-    readonly dir: string,
+    /** the bill or case these answers belong to (provenance only: a request is found again whoever asked) */
+    readonly fall: string,
     private readonly llm: LlmProvider,
     private readonly judge: JevJudge,
     private readonly log: (m: string) => void = console.log,
-  ) {
-    mkdirSync(join(dir, "llm"), { recursive: true });
-    mkdirSync(join(dir, "jev"), { recursive: true });
-  }
+  ) {}
 
   async generate<T>(label: string, req: GenerateRequest): Promise<{ output: T; provenance: CallProvenance }> {
-    const file = join(this.dir, "llm", `${hash(req)}.json`);
-    if (existsSync(file)) {
+    const key = hash(req);
+    const kept = await gemerkt<{ output: T; provenance: CallProvenance }>("llm", key);
+    if (kept) {
       this.tally.llmCached++;
-      return JSON.parse(readFileSync(file, "utf8")) as { output: T; provenance: CallProvenance };
+      return { output: kept.output, provenance: kept.provenance };
     }
+    if (NUR_GEMERKT) nichtGemerkt(`llm ${label}`);
     this.log(`[llm] ${label} …`);
     for (let attempt = 0; ; attempt++) {
       try {
         const r = await this.llm.generateStructured<T>(req);
         this.tally.llmCalls++;
         this.tally.llmMs += r.provenance.durationMs;
-        writeFileSync(file, JSON.stringify({ label, output: r.output, provenance: r.provenance }, null, 1));
+        await merke("llm", key, this.fall, label, undefined, { output: r.output, provenance: r.provenance });
         this.log(`[llm] ${label} done in ${(r.provenance.durationMs / 1000).toFixed(0)} s`);
         return r;
       } catch (e) {
@@ -58,15 +58,17 @@ export class Store {
   }
 
   async ask<const Q extends Questions>(label: string, state: EntryType, questions: Q): Promise<{ answers: Record<keyof Q, unknown>; provenance: JudgeProvenance }> {
-    const file = join(this.dir, "jev", `${hash({ state, questions })}.json`);
-    if (existsSync(file)) {
+    const key = hash({ state, questions });
+    const kept = await gemerkt<{ answers: Record<keyof Q, unknown>; provenance: JudgeProvenance }>("jev", key);
+    if (kept) {
       this.tally.jevCached++;
-      return JSON.parse(readFileSync(file, "utf8")) as { answers: Record<keyof Q, unknown>; provenance: JudgeProvenance };
+      return { answers: kept.answers, provenance: kept.provenance };
     }
+    if (NUR_GEMERKT) nichtGemerkt(`jev ${label}`);
     const r = await this.judge.judge(state, questions);
     this.tally.jevCalls++;
     this.tally.jevTokens += r.provenance.inputTokens;
-    writeFileSync(file, JSON.stringify({ label, state, questions, answers: r.answers, provenance: r.provenance }, null, 1));
+    await merke("jev", key, this.fall, label, { state, questions }, { answers: r.answers, provenance: r.provenance });
     return r as unknown as { answers: Record<keyof Q, unknown>; provenance: JudgeProvenance };
   }
 }

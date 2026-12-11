@@ -1,13 +1,46 @@
-# xray
+# Gesetzes-TÜV (apps/tuev)
 
-Status (2026-10-26): v2 is a Next app on port 3400 (overview with findings,
-heat map of the law, key numbers, the argument under pressure, players,
-timeline; drill-down pages per section, argument, Bundesrat, key numbers,
-players, method). v1 was one static page (private artifact
-https://claude.ai/artifact/84m43x8cYcqGEc9RypK4QK, superseded). Not deployed. Florian's project, built in a parallel session to the
-Beteiligung work.
+An independent check of German federal bills: next to the government's own reasoning (column 1) it puts what
+else is known — evidence for, evidence against, other ways (column 2), every sentence with its source quoted word
+for word. Its own product, not part of streit.bar: the two
+share only the KI toolbox (`packages/ki`). Not deployed.
 
-## The idea
+Status (2026-12-11): the research pipeline passed two blind tests (Gebäudemodernisierungsgesetz, DIP 334923;
+Tankrabatt, DIP 333703). Next: the clickable page. The x-ray of October 2026 (below) is the predecessor; its pages
+still run here.
+
+## How it is built
+
+| Part | Where |
+|---|---|
+| The pipeline: bill → column 1 → nine research lanes on the web → fetched sources → checked findings → column 2 → final checks | `src/tuev/*`, run by `scripts/tuev.mts` |
+| The toolbox it takes from: model calls (Agent SDK, web search), reading PDFs in a process of their own, locating quotes, Stephan's model | `@policy/ki` (`packages/ki`) |
+| Its own database (not streit.bar's): every model answer, every search, every fetched page as fetched, every run | `db/*.sql`, `src/db.ts` |
+| The pages (for now the x-ray's) | `src/app`, port 3400 |
+
+The database: `TUEV_DATABASE_URL`, locally `postgres://policy:policy@localhost:5433/policy_tuev` (the default). Its
+own variable on purpose: a shell with streit.bar's `DATABASE_URL` set can never make the TÜV write into
+streit.bar's database. Tables: `antworten` (model answers by request; a rerun asks nothing twice), `seiten`
+(fetched pages per bill), `gesetze`, `laeufe` (one row per run; results are never changed, the pages show the
+latest). The file caches of before (`.cache/`) were imported on 2026-12-11 and checked: reruns of both TÜV bills
+and the x-ray gave identical results (backup of the files and a dump: `~/policy-db-backups/`).
+
+## Run
+
+```bash
+cd apps/tuev
+../../node_modules/.bin/tsx scripts/migrate.mts                       # once, and after a new db/*.sql
+../../node_modules/.bin/tsx scripts/tuev.mts --dip 334923              # needs dangerouslyDisableSandbox (localhost, web)
+../../node_modules/.bin/tsx scripts/tuev-text.mts --dip 334923 --punkte --zitate   # the latest run as text
+```
+
+Options of `tuev.mts`: `--bis spalte1|suche|quellen|befunde` (stop early), `--suchen 2` / `--leser 3`
+(parallel searches / readers; the subscription is shared, keep them low), `--stand YYYY-MM-DD` (the day the
+research is "as of"; it is part of the search request, so an earlier run is repeated exactly only with its day).
+`TUEV_NUR_GEMERKT=1` answers only from the database: a check that costs nothing and fetches nothing, and fails
+on anything not kept. The bill comes from the harvester's DIP export (`harvester/data/export/dip_<id>`).
+
+## The idea (x-ray, October 2026)
 
 Put a German government bill (Gesetzentwurf) "in the x-ray": our pipeline
 reads the bill and everything official around it — the Begründung, the
@@ -18,23 +51,8 @@ way and not another, and what it costs. Later: public discussion around
 the bill (media, journals, social media) as expert and citizen input.
 Germany first; other countries maybe later.
 
-## Setup (kept apart from the other sessions)
 
-- Worktree `~/Git/policy/platform-xray` (branch `app/xray`, started from
-  `app/beteiligung` at af28bfc). The main checkout `platform/` belongs to
-  the Beteiligung session — don't switch its branch.
-- Database `policy_xray` in the same local Postgres (port 5433), empty,
-  all migrations 0001–0018 applied:
-  `DATABASE_URL=postgres://policy:policy@localhost:5433/policy_xray`
-- Dev port 3400 (web 3000, common-ground 3100, auswertung 3200,
-  beteiligung 3300).
-- `.env.local` files are not in git and are not copied: the run sources the
-  platform's own `../../../platform/.env.local` (TYPESAFE_API_KEY). Claude
-  runs through the local Claude Code login (Agent SDK), as everywhere here.
-- The x-ray needs no database yet: every model answer is cached as JSON in
-  `.cache/<dip>/{llm,jev}/` (gitignored), the result in `.cache/<dip>/result.json`.
-
-## Material we already have
+### Material we already have
 
 The Wärmeplanungsgesetz (DIP 302875, harvester export
 `data/export/dip_302875`) has the full official chain: the government
@@ -44,27 +62,20 @@ recommendations, the committee report with its changes, the law as
 passed, two hearing transcripts, 11 expert statements, and the
 publication in the Bundesgesetzblatt.
 
-## Run
+### Run
 
 ```bash
-cd apps/xray
-set -a && source ../../../platform/.env.local && set +a
-JEV_CONCURRENCY=4 ../../node_modules/.bin/tsx scripts/run.mts --dip 302875   # → .cache/302875/result.json
+cd apps/tuev
+set -a && source ../../../platform/.env.local && set +a              # TYPESAFE_API_KEY (Jev)
+JEV_CONCURRENCY=4 ../../node_modules/.bin/tsx scripts/run.mts --dip 302875   # → a run (art 'roentgen') in the database
 ../../node_modules/.bin/tsx scripts/render.mts --dip 302875                  # → out/302875.html
-```
-
-Reruns ask nothing twice (answers are cached by their exact request).
-
-The app reads `.cache/<dip>/result.json` (or `$XRAY_DATA/<dip>/result.json`):
-
-```bash
-pnpm --filter @policy/xray dev        # http://localhost:3400/302875 (needs dangerouslyDisableSandbox in Claude Code)
+pnpm --filter @policy/tuev dev        # http://localhost:3400/302875 (needs dangerouslyDisableSandbox in Claude Code)
 ```
 
 Everything the overview states (findings, heat, players) is computed by code
-in `src/web/derive.ts` from result.json — no model writes a sentence there.
+in `src/web/derive.ts` from the run's result — no model writes a sentence there.
 
-## What the page shows, and who decides what
+### What the x-ray page shows, and who decides what
 
 LLM writes, Jev decides, code calculates — as in the rest of the pipeline.
 
@@ -83,7 +94,7 @@ Candidates for "who asked for it": Bundesrat points that name the section;
 expert passages (statements cut into ~900-character passages) that name the
 section or share its words. "Matches" never means "caused".
 
-## Known limits (v1)
+### Known limits of the x-ray (v1)
 
 - Only Artikel 1 (the WPG itself) is compared; the BauGB/UVPG articles are not.
 - Hearing transcripts (Wortprotokolle) are not read yet; only the 11 written statements.

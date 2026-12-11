@@ -9,3 +9,5 @@ blobs
 .deploy-secrets.local
 **/.eval
 **/.turbo
+**/.cache
+apps/tuev/out

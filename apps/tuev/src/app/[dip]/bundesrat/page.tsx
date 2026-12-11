@@ -11,7 +11,7 @@ type Search = Promise<{ antwort?: string; gesetz?: string }>;
 export default async function Bundesrat({ params, searchParams }: { params: Promise<{ dip: string }>; searchParams: Search }) {
   const { dip } = await params;
   const q = await searchParams;
-  const r = loadResult(dip);
+  const r = await loadResult(dip);
   if (!r) notFound();
   const base = `/${dip}/bundesrat`;
   const ps = r.bundesrat.points;

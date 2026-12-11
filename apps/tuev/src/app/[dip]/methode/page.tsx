@@ -5,7 +5,7 @@ import { de } from "../../../web/derive.ts";
 
 export default async function Method({ params }: { params: Promise<{ dip: string }> }) {
   const { dip } = await params;
-  const r = loadResult(dip);
+  const r = await loadResult(dip);
   if (!r) notFound();
   const t = r.tally;
   const docs = r.documents.filter((d) => d.url);
