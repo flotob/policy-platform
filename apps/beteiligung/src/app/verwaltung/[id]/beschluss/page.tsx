@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { groupOf, isFact, TYP_WORDS } from "@policy/pipeline/kern/text";
+import { groupOf, isFact, TYP_WORDS } from "@policy/streitbar/befund-text";
 
 import { publishedBundle } from "@/lib/bericht";
 import { getDecision } from "@/lib/beschluss";

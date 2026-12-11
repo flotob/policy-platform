@@ -27,7 +27,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sql } from "@policy/db";
-import { confirmMove, extractFileText, releaseNode, syncDerivedVotes } from "@policy/pipeline/kern";
+import { confirmMove, extractFileText, releaseNode, syncDerivedVotes } from "@policy/streitbar";
 
 import { getDb } from "../src/lib/db.ts";
 import { enqueue } from "../src/lib/kern.ts";

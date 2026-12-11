@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { sameSender } from "@policy/pipeline/kern/absender";
+import { sameSender } from "@policy/streitbar/absender";
 import { revalidatePath } from "next/cache";
 
 import { filesOf, knownSenders, privateSender, uploadProblem } from "@/lib/absender";
@@ -20,7 +20,7 @@ const SCAN_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
 /**
  * The paper route: the editors enter what came by letter, phone or at the counter, typed or as a
- * scan (the machine reads scans in its job, kern/ocr.ts). It becomes a statement like any upload:
+ * scan (the machine reads scans in its job, packages/ki/src/ocr.ts). It becomes a statement like any upload:
  * the machine decomposes it, every quote points back to it. Before opening as well as while open.
  */
 export async function enterLetter(id: string, _prev: ActionState, form: FormData): Promise<ActionState> {

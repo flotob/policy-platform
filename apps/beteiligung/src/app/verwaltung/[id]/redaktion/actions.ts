@@ -12,7 +12,7 @@ import {
   releaseNode,
   OWN_QUESTION,
   type NodeFields,
-} from "@policy/pipeline/kern";
+} from "@policy/streitbar";
 import { sql } from "@policy/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";

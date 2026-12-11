@@ -1,6 +1,6 @@
 import { sql } from "@policy/db";
-import { JevJudge, type LlmProvider } from "@policy/llm";
-import type { KernCampaign, KernDeps, MatchNode } from "@policy/pipeline/kern";
+import { JevJudge, type LlmProvider } from "@policy/ki";
+import type { KernCampaign, KernDeps, MatchNode } from "@policy/streitbar";
 
 import type { Campaign } from "./campaigns";
 import { getDb } from "./db";
@@ -30,7 +30,7 @@ let judge: JevJudge | undefined;
 /** Models are created on first use: the Agent SDK spawns the Claude CLI, Jev needs TYPESAFE_API_KEY. */
 export async function kernDeps(log: (m: string) => void): Promise<KernDeps> {
   if (!llm) {
-    const { AgentSdkProvider } = await import("@policy/llm");
+    const { AgentSdkProvider } = await import("@policy/ki");
     llm = new AgentSdkProvider();
   }
   judge ??= new JevJudge();

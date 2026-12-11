@@ -1,5 +1,5 @@
-import type { Absatz, Satz } from "@policy/pipeline/kern";
-import { SECTIONS, type SectionKey } from "@policy/pipeline/kern";
+import type { Absatz, Satz } from "@policy/streitbar";
+import { SECTIONS, type SectionKey } from "@policy/streitbar";
 import type { ReactNode } from "react";
 
 /** "[A14]" in the report text becomes a link to that statement on the results page. */

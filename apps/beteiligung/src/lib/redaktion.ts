@@ -2,11 +2,11 @@
  * What the editors and the workspace read about the machine's work: the
  * nodes (Punkte), the moves (Beiträge) behind them, the editorial queue and
  * the background jobs. Read-only; every write goes through
- * @policy/pipeline/kern's decision functions.
+ * @policy/streitbar's decision functions.
  */
 
 import { sql } from "@policy/db";
-import type { NodeReview, QuestionKey, Richtung, StepKey } from "@policy/pipeline/kern";
+import type { NodeReview, QuestionKey, Richtung, StepKey } from "@policy/streitbar";
 
 import { getDb } from "./db";
 import type { JobKind } from "./kern";

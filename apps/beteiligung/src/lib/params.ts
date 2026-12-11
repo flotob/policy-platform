@@ -4,7 +4,7 @@
  * here, never as a constant in the pipeline (invariant I12).
  */
 
-import { QUESTION_STEPS, type QuestionKey as KernQuestionKey, type StepKey as KernStepKey } from "@policy/pipeline/kern/modell";
+import { QUESTION_STEPS, type QuestionKey as KernQuestionKey, type StepKey as KernStepKey } from "@policy/streitbar/modell";
 
 /** Who decides in the editorial queue (Florian 2026-10-25: a human gate, with an AI mode). */
 export type EditorialMode = "mensch" | "zwei" | "assistiert" | "ki";
@@ -91,7 +91,7 @@ export const EDITORIAL_MODES: Record<EditorialMode, { label: string; text: strin
 /**
  * The four steps of a justification and the five objections (critical questions) that attack them:
  * Stephan's model (paper v10/v12), on the platform since December 2026. Keys and the question→step
- * table come from @policy/pipeline (kern/modell.ts); labels and hints are here.
+ * table come from @policy/ki/modell (Stephan's model, via @policy/streitbar/modell); labels and hints are here.
  */
 export const STEPS = [
   { key: "lage", label: "So ist die Lage", hint: "Die Tatsachen, von denen die Maßnahme ausgeht." },
@@ -105,7 +105,7 @@ export type Steps = Partial<Record<StepKey, string>>;
 
 /**
  * The five objections, each with Stephan's name for it, the sentence we show, and the steps it attacks
- * (a parameter in principle; the table itself is QUESTION_STEPS in kern/modell.ts).
+ * (a parameter in principle; the table itself is QUESTION_STEPS in packages/ki/src/modell.ts).
  */
 export const QUESTIONS = [
   { key: "empirie", name: "Empirie", label: "Die Tatsachen sind anders", hint: "Lage, Wirkung oder Zielerreichung sind nicht so, wie die Stadt sagt.", steps: QUESTION_STEPS.empirie },

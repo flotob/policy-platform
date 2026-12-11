@@ -1,8 +1,8 @@
 /** What the results page says around the numbers: the town, the period, how it was made. */
 
 import { sql } from "@policy/db";
-import type { Ergebnis } from "@policy/pipeline/kern";
-import { lotSummary } from "@policy/pipeline/kern/text";
+import type { Ergebnis } from "@policy/streitbar";
+import { lotSummary } from "@policy/streitbar/befund-text";
 
 import type { Campaign } from "./campaigns";
 import { getDb } from "./db";

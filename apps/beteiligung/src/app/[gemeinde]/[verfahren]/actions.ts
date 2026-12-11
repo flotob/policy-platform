@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { readFileText, syncDerivedVotes, UnreadableFile } from "@policy/pipeline/kern";
+import { readFileText, syncDerivedVotes, UnreadableFile } from "@policy/streitbar";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 

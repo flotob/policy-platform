@@ -6,7 +6,7 @@
  */
 
 import { sql } from "@policy/db";
-import { KERN_SHORT_FAMILY } from "@policy/pipeline/kern";
+import { KERN_SHORT_FAMILY } from "@policy/streitbar";
 
 import type { Campaign } from "./campaigns";
 import { getDb } from "./db";

@@ -1,5 +1,5 @@
 /**
- * Catch-up for a procedure read before December 2026 (packages/pipeline/src/kern/nachtrag.ts): step,
+ * Catch-up for a procedure read before December 2026 (packages/streitbar/src/nachtrag.ts): step,
  * question and label against Stephan's model, the sources behind evidence for the register, and the
  * town's passages and sources. Statements, quotes and votes stay. Without --apply it only shows.
  *
@@ -11,7 +11,7 @@
  * --stadt-bestaetigen: confirm the town's own sources too (needs --als: a person confirms those, B3).
  */
 import { sql } from "@policy/db";
-import { backfillSources, backfillTown, confirmSources, recheckModel } from "@policy/pipeline/kern";
+import { backfillSources, backfillTown, confirmSources, recheckModel } from "@policy/streitbar";
 
 import { getCampaign } from "../src/lib/campaigns.ts";
 import { getDb } from "../src/lib/db.ts";

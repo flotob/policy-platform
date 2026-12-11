@@ -10,7 +10,7 @@ import { getCampaign } from "@/lib/campaigns";
 import { methodParagraphs, periodOf, questionLabels, townShort } from "@/lib/ergebnis-seite";
 import { countQueue, countReading } from "@/lib/redaktion";
 import { requireStaff } from "@/lib/session";
-import { quietSince } from "@policy/pipeline/kern/text";
+import { quietSince } from "@policy/streitbar/befund-text";
 
 import { closeParticipation, makeReport, reopenParticipation, reproposeNames } from "../../auswertung-actions";
 import { CampNamesForm, CampNamesView } from "../../auswertung-forms";

@@ -5,7 +5,7 @@
  * person who changes something makes a new proposal of their own: now the other one has to agree.
  */
 import { sql, type Db } from "@policy/db";
-import type { NodeFields } from "@policy/pipeline/kern";
+import type { NodeFields } from "@policy/streitbar";
 
 import { getDb } from "./db";
 

@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { sameSender } from "@policy/pipeline/kern/absender";
+import { sameSender } from "@policy/streitbar/absender";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 

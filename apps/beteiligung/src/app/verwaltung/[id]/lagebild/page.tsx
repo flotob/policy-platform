@@ -6,7 +6,7 @@ import { getCampaign } from "@/lib/campaigns";
 import { camps, divergence, gaps, participationStats, saturation, thinStatements } from "@/lib/lagebild";
 import { pullBrake, releaseBrake } from "../../actions";
 import { requireStaff } from "@/lib/session";
-import { quietSince } from "@policy/pipeline/kern/text";
+import { quietSince } from "@policy/streitbar/befund-text";
 
 import "./lagebild.css";
 

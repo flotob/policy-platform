@@ -4,8 +4,8 @@
  * story, and follow it when the example is evaluated again. Kept in memory per published report.
  */
 import { sql } from "@policy/db";
-import { upgradeErgebnis, type Ergebnis, type StatementOut } from "@policy/pipeline/kern";
-import { campName, categoryWords, checkLines, firmBridge, groupOf, groupWords, overall, readingOf } from "@policy/pipeline/kern/text";
+import { upgradeErgebnis, type Ergebnis, type StatementOut } from "@policy/streitbar";
+import { campName, categoryWords, checkLines, firmBridge, groupOf, groupWords, overall, readingOf } from "@policy/streitbar/befund-text";
 
 import { namingOf } from "./bericht";
 import { getPublicCampaign } from "./campaigns";

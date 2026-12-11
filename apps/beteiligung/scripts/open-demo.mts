@@ -14,7 +14,7 @@
  * Usage (from apps/beteiligung): set -a && source .env.local && set +a && tsx scripts/open-demo.mts [--verfahren <slug>]
  */
 import { createDb, sql } from "@policy/db";
-import { confirmMove, rejectNode, releaseNode, syncDerivedVotes } from "@policy/pipeline/kern";
+import { confirmMove, rejectNode, releaseNode, syncDerivedVotes } from "@policy/streitbar";
 
 const db = createDb(process.env.DATABASE_URL!);
 const rows = async (q: ReturnType<typeof sql>) => (await db.execute(q)).rows as Record<string, unknown>[];

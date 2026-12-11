@@ -8,7 +8,7 @@
 import { randomBytes } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { checkShortStatement, KERN_SHORT_FAMILY, obviousInstruction, PERSONAL_FROM, syncDerivedVotes, type MatchNode, type ShortCheck } from "@policy/pipeline/kern";
+import { checkShortStatement, KERN_SHORT_FAMILY, obviousInstruction, PERSONAL_FROM, syncDerivedVotes, type MatchNode, type ShortCheck } from "@policy/streitbar";
 
 import type { Campaign } from "./campaigns";
 import { getDb } from "./db";

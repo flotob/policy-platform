@@ -6,7 +6,7 @@
  */
 
 import { sql } from "@policy/db";
-import { conclusions, upgradeErgebnis, type Absatz, type Checks, type Ergebnis, type Satz } from "@policy/pipeline/kern";
+import { conclusions, upgradeErgebnis, type Absatz, type Checks, type Ergebnis, type Satz } from "@policy/streitbar";
 
 import type { SavedResult } from "./auswertung";
 import type { Campaign } from "./campaigns";

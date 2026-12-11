@@ -21,7 +21,7 @@
  */
 
 import { sql } from "@policy/db";
-import { audit, decomposeFile, decomposeShort, draftLeicht, machineDecides, proposeCampNames, proposeSkeleton, readFile, readShort, syncDerivedVotes, writeAndCheck } from "@policy/pipeline/kern";
+import { audit, decomposeFile, decomposeShort, draftLeicht, machineDecides, proposeCampNames, proposeSkeleton, readFile, readShort, syncDerivedVotes, writeAndCheck } from "@policy/streitbar";
 
 import { getResult, setCampNames } from "./auswertung";
 import { forgetUnconfirmed, notifyPending } from "./folgen";

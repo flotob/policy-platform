@@ -1,4 +1,4 @@
-import { textSimilarity } from "@policy/pipeline/kern";
+import { textSimilarity } from "@policy/streitbar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 

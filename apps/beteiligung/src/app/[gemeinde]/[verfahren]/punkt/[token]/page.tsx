@@ -1,5 +1,5 @@
 import { sql } from "@policy/db";
-import { KERN_SHORT_FAMILY, type ShortCheck } from "@policy/pipeline/kern";
+import { KERN_SHORT_FAMILY, type ShortCheck } from "@policy/streitbar";
 import { notFound, redirect } from "next/navigation";
 
 import { PublicFrame } from "@/components/PublicFrame";

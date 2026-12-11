@@ -9,7 +9,7 @@
  *             would — printed only, nothing stored (costs one model call per attempt and Jev reads)
  */
 import { sql } from "@policy/db";
-import { conclusions, headline, SECTIONS, smallHeadline, writeAndCheck, type SectionKey } from "@policy/pipeline/kern";
+import { conclusions, headline, SECTIONS, smallHeadline, writeAndCheck, type SectionKey } from "@policy/streitbar";
 
 import { latestResult, liveResult } from "../src/lib/auswertung.ts";
 import { namingOf } from "../src/lib/bericht.ts";

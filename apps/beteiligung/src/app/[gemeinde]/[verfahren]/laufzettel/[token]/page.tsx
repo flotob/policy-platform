@@ -1,5 +1,5 @@
 import { sql } from "@policy/db";
-import { KERN_SHORT_FAMILY } from "@policy/pipeline/kern";
+import { KERN_SHORT_FAMILY } from "@policy/streitbar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 

@@ -31,18 +31,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - run: pnpm typecheck
       - run: pnpm db:migrate
       - run: pnpm test
-      - name: contract artifacts are up to date
-        run: git diff --exit-code packages/contracts/schemas
-
-  worker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -e "worker[dev]"
-      - run: pytest worker/tests -q

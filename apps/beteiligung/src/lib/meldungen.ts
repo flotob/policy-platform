@@ -6,7 +6,7 @@
  */
 
 import { sql } from "@policy/db";
-import type { Ergebnis } from "@policy/pipeline/kern";
+import type { Ergebnis } from "@policy/streitbar";
 
 import type { Campaign } from "./campaigns";
 import { getDb } from "./db";

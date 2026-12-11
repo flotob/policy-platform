@@ -1,0 +1,6 @@
+{
+  "//": "The scripts (demo, catch-up, drain; also run in the live container) are .mts files, which the app's tsconfig does not include.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "incremental": false },
+  "include": ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", "scripts/*.mts"]
+}

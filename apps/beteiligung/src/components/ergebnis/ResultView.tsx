@@ -1,6 +1,6 @@
 "use client";
 
-import type { Entry, Ergebnis, Person, Quote, StatementOut } from "@policy/pipeline/kern";
+import type { Entry, Ergebnis, Person, Quote, StatementOut } from "@policy/streitbar";
 import {
   campLabel,
   campName,
@@ -32,7 +32,7 @@ import {
   VERDICT_WORDS,
   word,
   type CampNames,
-} from "@policy/pipeline/kern/text";
+} from "@policy/streitbar/befund-text";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { ReportBox } from "@/components/ReportBox";

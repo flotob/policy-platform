@@ -1,7 +1,7 @@
 /**
  * Several files per sender. A statement often comes with attachments, and an organisation may write twice:
  * all of it is one sender, so one participant in the result (its votes count once). Organisations are
- * matched by name (packages/pipeline/src/kern/absender.ts, applied when the machine reads a file); a
+ * matched by name (packages/streitbar/src/absender.ts, applied when the machine reads a file); a
  * private person has no name we keep, so only the files uploaded together share one participant.
  *
  * Citizens' uploads (door 3) are the files with a participant and no staff member behind them; every
@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 
 import { sql, type Db } from "@policy/db";
-import { senderKey } from "@policy/pipeline/kern/absender";
+import { senderKey } from "@policy/streitbar/absender";
 
 import { getDb } from "./db";
 

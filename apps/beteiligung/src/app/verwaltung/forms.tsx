@@ -2,7 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 
-import { senderKey } from "@policy/pipeline/kern/absender";
+import { senderKey } from "@policy/streitbar/absender";
 
 import { FilePicker } from "@/components/FilePicker";
 import type { KnownSender } from "@/lib/absender";

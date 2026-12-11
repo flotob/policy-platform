@@ -1,6 +1,6 @@
 /**
  * The evaluation of a campaign (Gesamtmodell W1–W9): the data from the
- * database, the rules from @policy/pipeline/kern (befund.ts). While the
+ * database, the rules from @policy/streitbar (befund.ts). While the
  * participation runs, the result is computed live for the municipality's
  * preview; when it closes (B13) it is computed once more and stored,
  * unchangeable (W9) — the published page and the report read only that.
@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { sql } from "@policy/db";
-import { evaluate, upgradeErgebnis, type Angaben, type BelegKey, type Ergebnis, type EvaluateInput, type MoveIn, type NodeIn, type SourceIn } from "@policy/pipeline/kern";
+import { evaluate, upgradeErgebnis, type Angaben, type BelegKey, type Ergebnis, type EvaluateInput, type MoveIn, type NodeIn, type SourceIn } from "@policy/streitbar";
 
 import { townSenders } from "./absender";
 import type { CampNaming } from "./bericht";
