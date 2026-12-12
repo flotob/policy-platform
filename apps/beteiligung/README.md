@@ -65,7 +65,7 @@ Coolify's own ports are closed to the internet; reach its API through
 
 Coolify app `beteiligung` on the Hetzner box, `Dockerfile.beteiligung` (full workspace image —
 the Agent SDK's Claude binary and the PDF readers survive; build-only placeholders for the
-database URL), branch `app/beteiligung`, port 3000. Database `beteiligung` in the shared
+database URL), branch `main` (until 2026-12-12: `app/beteiligung`), port 3000. Database `beteiligung` in the shared
 Postgres container (restored from a `policy_probe` dump; `policy` and `auswertung` untouched).
 Env: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TYPESAFE_API_KEY`,
 `JEV_CONCURRENCY`, `MAX_LLM_JOBS_PER_DAY`, `CLAUDE_CODE_OAUTH_TOKEN`, `RESEND_API_KEY`, `SIGNUP_CODE`
